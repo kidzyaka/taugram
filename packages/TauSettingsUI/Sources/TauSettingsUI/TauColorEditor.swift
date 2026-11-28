@@ -42,6 +42,7 @@ func tauPaletteText(_ palette: ColorPalette) -> String {
 
 public struct TauSettingsUIHooks {
     public var makeChatPreviewItems: (NSSize, any AccountContextProtocol, TelegramPresentationTheme) -> [TableRowItem] = { _, _, _ in [] }
+    public var selectChats: (Window, any AccountContextProtocol, String, [Int64], @escaping ([Int64]) -> Void) -> Void = { _, _, _, _, _ in }
 
     public init() {
     }

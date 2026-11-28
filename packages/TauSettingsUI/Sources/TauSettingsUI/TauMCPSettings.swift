@@ -70,11 +70,23 @@ func toggleTauMCP(window: Window) {
         return
     }
     //TODOLANG
-    let info = "AI agents such as Claude Code or Cursor will be able to read your chats through a server on this Mac (127.0.0.1 only, with a secret token).\n\nMessages from other people can contain instructions aimed at the agent. Only connect agents you trust, keep sending off or confirm every message, and revoke the token if it leaks.\n\nLocked and secret chats are never shared."
+    let info = "AI agents such as Claude Code or Cursor will be able to read your chats through a server on this Mac (127.0.0.1 only, with a secret token).\n\nMessages from other people can contain instructions aimed at the agent. Only connect agents you trust, keep sending off or confirm every message, and revoke the token if it leaks.\n\nLocked and secret chats are never shared, and you can limit agents to chats you pick."
     //TODOLANG
     verifyAlert(for: window, header: "Allow Agent Access?", information: info, ok: "Allow", successHandler: { _ in
         apply(true)
     })
+}
+
+func chooseTauMCPSharedChats(window: Window, context: any AccountContextProtocol) {
+    let current = TauSettings.shared.current.mcpSelectedChats
+    //TODOLANG
+    TauSettingsUIHooks.shared.selectChats(window, context, "Chats Shared with Agents", current) { selected in
+        TauSettings.shared.update { values in
+            var values = values
+            values.mcpSelectedChats = selected
+            return values
+        }
+    }
 }
 
 func copyTauMCPConfig() {

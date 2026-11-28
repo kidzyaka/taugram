@@ -50,7 +50,10 @@ enum TauMCPAction {
     case toggle
     case copyConfig
     case toggleSending
+    case toggleManaging
     case toggleConfirm
+    case toggleSharedOnly
+    case chooseSharedChats
     case clearTrusted
     case regenerateToken
     case openLog
@@ -101,6 +104,9 @@ private let _id_mcp_confirm = InputDataIdentifier("_id_mcp_confirm")
 private let _id_mcp_token = InputDataIdentifier("_id_mcp_token")
 private let _id_mcp_log = InputDataIdentifier("_id_mcp_log")
 private let _id_mcp_trusted = InputDataIdentifier("_id_mcp_trusted")
+private let _id_mcp_managing = InputDataIdentifier("_id_mcp_managing")
+private let _id_mcp_shared_only = InputDataIdentifier("_id_mcp_shared_only")
+private let _id_mcp_shared_choose = InputDataIdentifier("_id_mcp_shared_choose")
 private let _id_chat_lock_set = InputDataIdentifier("_id_chat_lock_set")
 private let _id_chat_lock_change = InputDataIdentifier("_id_chat_lock_change")
 private let _id_chat_lock_remove = InputDataIdentifier("_id_chat_lock_remove")
@@ -347,13 +353,30 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
         })))
         index += 1
         //TODOLANG
+        entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_mcp_shared_only, data: .init(name: "Only Shared Chats", color: theme.colors.text, type: .switchable(state.values.mcpOnlySelectedChats), viewType: .innerItem, action: {
+            arguments.mcp(.toggleSharedOnly)
+        })))
+        index += 1
+        if state.values.mcpOnlySelectedChats {
+            //TODOLANG
+            entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_mcp_shared_choose, data: .init(name: "Shared Chats", color: theme.colors.text, type: .nextContext("\(state.values.mcpSelectedChats.count)"), viewType: .innerItem, action: {
+                arguments.mcp(.chooseSharedChats)
+            })))
+            index += 1
+        }
+        //TODOLANG
         entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_mcp_sending, data: .init(name: "Allow Sending Messages", color: theme.colors.text, type: .switchable(state.values.mcpAllowSending), viewType: .innerItem, action: {
             arguments.mcp(.toggleSending)
         })))
         index += 1
-        if state.values.mcpAllowSending {
+        //TODOLANG
+        entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_mcp_managing, data: .init(name: "Allow Managing Chats", color: theme.colors.text, type: .switchable(state.values.mcpAllowManaging), viewType: .innerItem, action: {
+            arguments.mcp(.toggleManaging)
+        })))
+        index += 1
+        if state.values.mcpAllowSending || state.values.mcpAllowManaging {
             //TODOLANG
-            entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_mcp_confirm, data: .init(name: "Confirm Each Message", color: theme.colors.text, type: .switchable(state.values.mcpConfirmSending), viewType: .innerItem, action: {
+            entries.append(.general(sectionId: sectionId, index: index, value: .none, error: nil, identifier: _id_mcp_confirm, data: .init(name: "Confirm Agent Actions", color: theme.colors.text, type: .switchable(state.values.mcpConfirmSending), viewType: .innerItem, action: {
                 arguments.mcp(.toggleConfirm)
             })))
             index += 1
@@ -376,7 +399,7 @@ private func entries(_ state: State, arguments: Arguments) -> [InputDataEntry] {
         })))
         index += 1
         //TODOLANG
-        entries.append(.desc(sectionId: sectionId, index: index, text: .plain("Status: \(state.mcpState). Agents connect to http://127.0.0.1:\(state.values.mcpPort)/mcp with the token from the copied config. Reading never marks messages as read. Locked and secret chats are hidden. Sending is limited to 10 messages a minute. With Confirm Each Message off, agents send without asking; with it on, you can trust a chat from the confirmation window so that chat skips the question. Revoking the token disconnects every agent until you copy the new config."), data: .init(color: theme.colors.listGrayText, viewType: .textBottomItem)))
+        entries.append(.desc(sectionId: sectionId, index: index, text: .plain("Status: \(state.mcpState). Agents connect to http://127.0.0.1:\(state.values.mcpPort)/mcp with the token from the copied config. They can read chats, search, download media, transcribe voice messages and translate; reading never marks messages as read. Locked and secret chats are always hidden; with Only Shared Chats on, agents see just the chats you pick. Sending covers messages, files, forwards, reactions and edits, at most 10 messages a minute. Managing covers deleting, marking read, pinning, muting, archiving, drafts and opening chats in Taugram. With Confirm Agent Actions on, Taugram asks before each one; a chat you trust from that window skips the question, except for deletions. Revoking the token disconnects every agent until you copy the new config."), data: .init(color: theme.colors.listGrayText, viewType: .textBottomItem)))
         index += 1
     } else {
         //TODOLANG
@@ -620,6 +643,23 @@ public func TauSettingsController(context: any AccountContextProtocol) -> InputD
                 current.mcpAllowSending = !current.mcpAllowSending
                 return current
             }
+        case .toggleManaging:
+            TauSettings.shared.update { current in
+                var current = current
+                current.mcpAllowManaging = !current.mcpAllowManaging
+                return current
+            }
+        case .toggleSharedOnly:
+            TauSettings.shared.update { current in
+                var current = current
+                current.mcpOnlySelectedChats = !current.mcpOnlySelectedChats
+                return current
+            }
+            if TauSettings.shared.current.mcpOnlySelectedChats && TauSettings.shared.current.mcpSelectedChats.isEmpty {
+                chooseTauMCPSharedChats(window: window, context: context)
+            }
+        case .chooseSharedChats:
+            chooseTauMCPSharedChats(window: window, context: context)
         case .toggleConfirm:
             TauSettings.shared.update { current in
                 var current = current

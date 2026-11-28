@@ -10,7 +10,7 @@ import TauSpeech
 import TGUIKit
 import OpusBinding
 
-func tauTranscribesLocally(_ message: Message) -> Bool {
+public func tauTranscribesLocally(_ message: Message) -> Bool {
     guard #available(macOS 10.15, *), TauSettings.shared.current.localTranscription else {
         return false
     }
@@ -20,7 +20,7 @@ func tauTranscribesLocally(_ message: Message) -> Bool {
     return file.isVoice
 }
 
-func tauLocalTranscription(context: any AccountContextProtocol, message: Message) -> Signal<Bool, NoError> {
+public func tauLocalTranscription(context: any AccountContextProtocol, message: Message) -> Signal<Bool, NoError> {
     guard #available(macOS 10.15, *), let file = message.media.first as? TelegramMediaFile else {
         return .single(false)
     }

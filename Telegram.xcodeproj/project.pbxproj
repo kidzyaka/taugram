@@ -926,6 +926,7 @@
 		66AE41BE414E764871381E57 /* NetworkLab in Frameworks */ = {isa = PBXBuildFile; productRef = 7469DEC40E415EE810C9011D /* NetworkLab */; };
 		331393073A1042CABC97EF9B /* GroupsInCommonHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16897FF349A04D74845E06D4 /* GroupsInCommonHooksInstall.swift */; };
 		58211D58155DB93CA85A3D5E /* TauHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2B04E6B008AAB8480C807B /* TauHooksInstall.swift */; };
+		A3FD2C090C1566C907FF283C /* TauMCPTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65EAD5B3F788AE3451275CEF /* TauMCPTools.swift */; };
 		953B2F12B60044E3B5EC6593 /* LiteModeHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2A0D0325EB1466499EDE5E3 /* LiteModeHooksInstall.swift */; };
 		7BE4259A2C3D4D73BBBC2302 /* SelectCountryUI in Frameworks */ = {isa = PBXBuildFile; productRef = 857E4375FE0F41E9A737B925 /* SelectCountryUI */; };
 		07EDD2B662264351B2D102DE /* EditTagLabelUI in Frameworks */ = {isa = PBXBuildFile; productRef = 7C9B791DE6E3430FADA989DF /* EditTagLabelUI */; };
@@ -1993,6 +1994,7 @@
 		135C0F65AB94955A910FF4E2 /* NetworkLab */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NetworkLab; path = packages/NetworkLab; sourceTree = "<group>"; };
 		16897FF349A04D74845E06D4 /* GroupsInCommonHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = GroupsInCommonHooksInstall.swift; sourceTree = "<group>"; };
 		5A2B04E6B008AAB8480C807B /* TauHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TauHooksInstall.swift; sourceTree = "<group>"; };
+		65EAD5B3F788AE3451275CEF /* TauMCPTools.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TauMCPTools.swift; sourceTree = "<group>"; };
 		B2A0D0325EB1466499EDE5E3 /* LiteModeHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LiteModeHooksInstall.swift; sourceTree = "<group>"; };
 		447E693028674930A9722A3F /* SelectCountryUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SelectCountryUI; path = packages/SelectCountryUI; sourceTree = "<group>"; };
 		F70986F290D0462F9CEF770F /* EditTagLabelUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = EditTagLabelUI; path = packages/EditTagLabelUI; sourceTree = "<group>"; };
@@ -3503,6 +3505,7 @@
 				A1CC80D01275FAA7FCDE0488 /* GroupCallScreenUIHooksInstall.swift */,
 				16897FF349A04D74845E06D4 /* GroupsInCommonHooksInstall.swift */,
 				5A2B04E6B008AAB8480C807B /* TauHooksInstall.swift */,
+				65EAD5B3F788AE3451275CEF /* TauMCPTools.swift */,
 				85D7BB2C3B124A0F863F1660 /* InputDataUIHooksInstall.swift */,
 				0F8B44C354B3DF133BD84163 /* InputTextViewHooksInstall.swift */,
 				83A5FA781BD7994857138FCB /* WalletUIHooksInstall.swift */,
@@ -4811,6 +4814,7 @@
 				1ADD8BCCDC6049B68CE86BFE /* SimilarPeersHooksInstall.swift in Sources */,
 				331393073A1042CABC97EF9B /* GroupsInCommonHooksInstall.swift in Sources */,
 				58211D58155DB93CA85A3D5E /* TauHooksInstall.swift in Sources */,
+				A3FD2C090C1566C907FF283C /* TauMCPTools.swift in Sources */,
 				953B2F12B60044E3B5EC6593 /* LiteModeHooksInstall.swift in Sources */,
 				132156DD341A4274A52C6C7E /* VerifyAgeHooksInstall.swift in Sources */,
 				D453551864204E23863FAC17 /* GigagroupHooksInstall.swift in Sources */,

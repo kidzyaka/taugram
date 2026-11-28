@@ -64,6 +64,9 @@ public struct TauSettingsValues: Codable, Equatable {
     public var mcpAllowSending: Bool = false
     public var mcpConfirmSending: Bool = true
     public var mcpTrustedChats: [Int64] = []
+    public var mcpAllowManaging: Bool = false
+    public var mcpOnlySelectedChats: Bool = false
+    public var mcpSelectedChats: [Int64] = []
     public var showMessageSeconds: Bool = false
     public var hideStoriesInChatList: Bool = false
     public var appIcon: String?
@@ -101,6 +104,9 @@ public struct TauSettingsValues: Codable, Equatable {
         self.mcpAllowSending = try container.decodeIfPresent(Bool.self, forKey: .mcpAllowSending) ?? false
         self.mcpConfirmSending = try container.decodeIfPresent(Bool.self, forKey: .mcpConfirmSending) ?? true
         self.mcpTrustedChats = try container.decodeIfPresent([Int64].self, forKey: .mcpTrustedChats) ?? []
+        self.mcpAllowManaging = try container.decodeIfPresent(Bool.self, forKey: .mcpAllowManaging) ?? false
+        self.mcpOnlySelectedChats = try container.decodeIfPresent(Bool.self, forKey: .mcpOnlySelectedChats) ?? false
+        self.mcpSelectedChats = try container.decodeIfPresent([Int64].self, forKey: .mcpSelectedChats) ?? []
         self.showMessageSeconds = try container.decodeIfPresent(Bool.self, forKey: .showMessageSeconds) ?? false
         self.hideStoriesInChatList = try container.decodeIfPresent(Bool.self, forKey: .hideStoriesInChatList) ?? false
         self.appIcon = try container.decodeIfPresent(String.self, forKey: .appIcon)
