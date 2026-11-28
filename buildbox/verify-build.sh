@@ -32,7 +32,8 @@ root_items=$(ls -A "$APP")
 nested_apps=$(find "$APP" -mindepth 1 -name "Taugram.app")
 [ -z "$nested_apps" ] || fail "Taugram.app contains another copy of itself: $nested_apps"
 
-main_binaries=$(find "$APP" -type f -path "*/MacOS/Telegram" | wc -l | tr -d ' ')
+executable=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP/Contents/Info.plist")
+main_binaries=$(find "$APP" -type f -path "*/MacOS/$executable" | wc -l | tr -d ' ')
 [ "$main_binaries" = "1" ] || fail "Taugram.app contains $main_binaries main executables instead of 1"
 
 size=$(du -sk "$APP" | cut -f1)
