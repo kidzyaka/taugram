@@ -273,7 +273,7 @@ public final class ChatListLoomBench {
             }, hasMoreToken: nil)
         }
         let group = EngineChatList.GroupItem(id: .archive, topMessage: items.first?.messages.first, items: peers, unreadCount: 3)
-        return .group(0, group, false, status, .normal, mix == "archiveHidden", stories)
+        return .group(0, group, false, status, .normal, mix == "archiveHidden", stories, tauLocked: false)
     }
 
     public static func sampleEntry(_ item: EngineChatList.Item, index: Int, mix: String) -> UIChatListEntry {
@@ -314,7 +314,7 @@ public final class ChatListLoomBench {
         default:
             break
         }
-        if case let .group(_, group, _, hideStatus, appearMode, hideContent, storyState) = entry {
+        if case let .group(_, group, _, hideStatus, appearMode, hideContent, storyState, _) = entry {
             return ChatListRowItem(size, context: context, stableId: entry.stableId, pinnedType: .none, groupId: group.id, groupItems: group.items, messages: group.topMessage.map { [$0._asMessage()] } ?? [], unreadCount: group.unreadCount, hideStatus: hideStatus, appearMode: appearMode, hideContent: hideContent, storyState: storyState)
         }
         guard case let .chat(item, activities, _, filter, hideStatus, selectedForum, appearMode, hideContent, filterData, communityCategories, previewChat, assistantReply, _) = entry else {

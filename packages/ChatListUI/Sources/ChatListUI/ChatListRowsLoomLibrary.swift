@@ -80,7 +80,7 @@ enum ChatListLoomRows {
         switch entry {
         case .chat:
             return .chat
-        case let .group(_, group, _, _, _, _, _):
+        case let .group(_, group, _, _, _, _, _, _):
             return group.id == .root ? .none : .archive
         case .space:
             return .space
@@ -1057,13 +1057,13 @@ enum ChatListLoomRows {
     static func hideStatus(_ entry: UIChatListEntry) -> ItemHideStatus? {
         switch entry {
         case let .chat(_, _, _, _, status, _, _, _, _, _, _, _, _): return status
-        case let .group(_, group, _, status, _, _, _): return group.id != .root ? status : nil
+        case let .group(_, group, _, status, _, _, _, _): return group.id != .root ? status : nil
         default: return nil
         }
     }
 
     static func archiveRecord(_ entry: UIChatListEntry, key: String, item legacyItem: ChatListRow, width: CGFloat, context: any AccountContextProtocol, dates: DateCache? = nil) -> Value? {
-        guard case let .group(_, group, _, hideStatus, _, hideContent, storyState) = entry, group.id != .root else { return nil }
+        guard case let .group(_, group, _, hideStatus, _, hideContent, storyState, tauLocked) = entry, group.id != .root else { return nil }
         guard let row = legacyItem as? ChatListRowItem else { return nil }
         if row.isAutohidden { return autohiddenRecord(key: key) }
         var ring = ""
@@ -1082,7 +1082,7 @@ enum ChatListLoomRows {
         var text: NSAttributedString
         if group.items.count == 1 {
             let topMessage = group.topMessage?._asMessage()
-            if let topMessage, TauChatLock.shared.isLockedChat(topMessage.id.peerId) {
+            if tauLocked || (topMessage.map { TauChatLock.shared.isLockedChat($0.id.peerId) } ?? false) {
                 text = tauLockedChatText()
             } else {
                 text = chatListText(account: context.account, for: topMessage, messagesCount: 1, folder: true)

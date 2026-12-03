@@ -212,7 +212,7 @@ final class ChatListLoomRowsTests: XCTestCase {
         for entry in states {
             XCTAssertEqual(ChatListLoomRows.route(entry), .state)
         }
-        XCTAssertEqual(ChatListLoomRows.route(.group(0, EngineChatList.GroupItem(id: .root, topMessage: nil, items: [], unreadCount: 0), false, .normal, .normal, false, nil)), .none)
+        XCTAssertEqual(ChatListLoomRows.route(.group(0, EngineChatList.GroupItem(id: .root, topMessage: nil, items: [], unreadCount: 0), false, .normal, .normal, false, nil, tauLocked: false)), .none)
         XCTAssertEqual(ChatListLoomRows.route(.htmlDemo(0, "missing-demo")), .synthetic)
         XCTAssertNil(ChatListLoomRows.synthesized(.htmlDemo(0, "missing-demo")))
         let demo = ChatListLoomBench.sampleArchive(items, mix: "htmlDemo")

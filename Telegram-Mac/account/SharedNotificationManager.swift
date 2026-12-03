@@ -864,7 +864,7 @@ final class SharedNotificationManager : NSObject, NSUserNotificationCenterDelega
                                 if presentation.hideSender {
                                     title = appName
                                 }
-                                if presentation.hideSender || !inAppSettings.displayPreviews || screenIsLocked {
+                                if presentation.hideSender || !inAppSettings.displayPreviews || screenIsLocked || TauChatLock.shared.isLockedChat(message.id.peerId) { // Taugram
                                     text = L.notification.reactionHidden
                                     subText = nil
                                 }

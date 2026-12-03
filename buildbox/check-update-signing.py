@@ -8,6 +8,21 @@ import sys
 import tempfile
 
 
+def feed_url_configured(tag, info, info_path):
+    url = str(info.get("SUFeedURL") or "").strip()
+    if url != "${SFEED_URL}":
+        return bool(url)
+    xcconfig = info_path.parent.parent / f"configurations/{tag}.xcconfig"
+    if not xcconfig.is_file():
+        return True
+    for line in xcconfig.read_text().splitlines():
+        stripped = line.strip()
+        if stripped.startswith("SFEED_URL"):
+            _, _, value = stripped.partition("=")
+            return bool(value.strip())
+    return False
+
+
 def check(tag, info_path, deploy_path):
     if tag not in ("Beta", "Stable"):
         return
@@ -20,7 +35,8 @@ def check(tag, info_path, deploy_path):
     elif (versions / "A/Resources/Autoupdate.app").is_dir():
         return
     elif not (info.get("SUPublicEDKey") or info.get("SURequireSignedFeed") or
-              (info_path.parent.parent / "buildbox/embed-sparkle2.sh").is_file()):
+              ((info_path.parent.parent / "buildbox/embed-sparkle2.sh").is_file() and
+               feed_url_configured(tag, info, info_path))):
         return
     key = Path(os.environ.get("SPARKLE_ED_KEY_FILE", str(Path.home() / ".credentials/sparkle-ed25519/ed25519_private_seed.txt")))
     if not key.is_file():

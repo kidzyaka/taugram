@@ -1533,6 +1533,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                         
                         if let contextValue = self.contextValue {
                             LocalAgentActionService.shared.stop()
+                            uninstallTaugramMCP() // Taugram
                             contextValue.context.isCurrent = false
                             contextValue.rootView.removeFromSuperview()
                         }

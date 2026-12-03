@@ -981,13 +981,39 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         genericView.loomHistoryList?.floatingAvatars.invalidate(animated: false)
     }
         
+    private func updateTauChatLock() { // Taugram
+        let needsLock = TauChatLock.shared.needsUnlock(self.chatLocation.peerId)
+        if needsLock {
+            if self.tauLockView == nil {
+                self.tauLockView = installTauChatLock(on: self.view, peerId: self.chatLocation.peerId, onUnlock: { [weak self] in
+                    guard let self else { return }
+                    self.tauLockView = nil
+                    self.window?.makeFirstResponder(self.firstResponder())
+                })
+            }
+            if let lockView = self.tauLockView {
+                lockView.frame = self.view.bounds
+                if lockView.superview !== self.view {
+                    self.view.addSubview(lockView)
+                } else {
+                    self.view.addSubview(lockView, positioned: .above, relativeTo: nil)
+                }
+                if self.genericView.window != nil {
+                    lockView.focus()
+                }
+            }
+        } else if let lockView = self.tauLockView {
+            lockView.removeFromSuperview()
+            self.tauLockView = nil
+        }
+    }
+
     public override func viewDidLoad() {
         super.viewDidLoad()
-        self.tauLockView = installTauChatLock(on: self.view, peerId: self.chatLocation.peerId, onUnlock: { [weak self] in // Taugram
-            guard let self else { return } // Taugram
-            self.tauLockView = nil // Taugram
-            self.window?.makeFirstResponder(self.firstResponder()) // Taugram
-        }) // Taugram
+        self.updateTauChatLock() // Taugram
+        presentationDisposable.add((TauChatLock.shared.changes |> deliverOnMainQueue).start(next: { [weak self] in // Taugram
+            self?.updateTauChatLock() // Taugram
+        })) // Taugram
         genericView.inputView.sendButton.setAIRewriteAvailable(alwaysUseAISettings?.mode != nil)
         genericView.onForumSidebarToggle = { [weak self] open in
             guard let self else { return }
@@ -10280,6 +10306,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         }
 
         updateBubblesBackButton()
+        self.updateTauChatLock() // Taugram
         
 
         if let initialAction = self.chatInteraction.presentation.initialAction {
@@ -10804,6 +10831,7 @@ open class ChatController<Context: AccountContextProtocol>: TelegramGenericViewC
         setVisibleRefreshActive(true)
 
         updateBubblesBackButton()
+        self.updateTauChatLock() // Taugram
 
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
