@@ -55,11 +55,11 @@ private final class TauEditHistoryModalController: ModalViewController {
         self.bar = .init(height: 50)
     }
 
-    override var modalHeader: (left: ModalHeaderData?, right: ModalHeaderData?) {
+    override var modalHeader: (left: ModalHeaderData?, center: ModalHeaderData?, right: ModalHeaderData?)? {
         let left = ModalHeaderData(image: theme.icons.modalClose, handler: { [weak self] in
             self?.close()
         })
-        return (left, nil)
+        return (left, nil, nil)
     }
 
     override var dynamicSize: Bool {
