@@ -1551,6 +1551,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                         if let context = context {
                             context.context.isCurrent = true
                             LocalAgentActionService.shared.start(context: context.context)
+                            installTaugramMCP(context: context.context, window: self.window) // Taugram
                             activateAIAssistant(context: context.context)
                             context.applyNewTheme()
                             self.window.contentView?.addSubview(context.rootView, positioned: .below, relativeTo: self.window.contentView?.subviews.first)

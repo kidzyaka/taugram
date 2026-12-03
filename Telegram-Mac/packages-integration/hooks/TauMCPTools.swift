@@ -2098,7 +2098,7 @@ private func makeMCPPrompts() -> [TauMCPPrompt] {
     ]
 }
 
-private func makeMCPResources(context: AccountContext) -> TauMCPResources {
+private func makeMCPResources(context: AccountContext, generation: UInt64) -> TauMCPResources {
     //TODOLANG
     return TauMCPResources(templates: [[
         "uriTemplate": "taugram://chat/{chat_id}",
@@ -2107,7 +2107,15 @@ private func makeMCPResources(context: AccountContext) -> TauMCPResources {
         "description": "The last 60 messages of a chat as a transcript",
         "mimeType": "text/plain",
     ]], list: { completion in
+        guard mcpActiveGeneration.with({ $0 }) == generation else {
+            completion([])
+            return
+        }
         _ = (context.engine.messages.chatList(group: .root, count: 40) |> take(1)).start(next: { list in
+            guard mcpActiveGeneration.with({ $0 }) == generation else {
+                completion([])
+                return
+            }
             var resources: [TauMCPResource] = []
             for item in list.items.reversed() {
                 guard resources.count < 30, let peer = item.renderedPeer.chatMainPeer?._asPeer(), mcpIsVisible(item.renderedPeer.peerId) else {
@@ -2120,6 +2128,11 @@ private func makeMCPResources(context: AccountContext) -> TauMCPResources {
             completion(resources)
         })
     }, read: { uri, completion in
+        guard mcpActiveGeneration.with({ $0 }) == generation else {
+            //TODOLANG
+            completion(.failure(.failed("Account session is no longer active.")))
+            return
+        }
         guard uri.hasPrefix("taugram://chat/") else {
             completion(.failure(.notFound("Unknown resource")))
             return
@@ -2140,7 +2153,14 @@ private func makeMCPResources(context: AccountContext) -> TauMCPResources {
                 }.joined(separator: "\n")
             }
         }
-        mcpStart(signal, timeout: 30, completion)
+        mcpStart(signal, timeout: 30, { result in
+            guard mcpActiveGeneration.with({ $0 }) == generation else {
+                //TODOLANG
+                completion(.failure(.failed("Account session is no longer active.")))
+                return
+            }
+            completion(result)
+        })
     })
 }
 
@@ -2169,7 +2189,7 @@ func installTaugramMCP(context: AccountContext, window: Window) {
     }
     TauMCPServer.shared.setInstructions(mcpInstructions)
     TauMCPServer.shared.setPrompts(makeMCPPrompts())
-    TauMCPServer.shared.setResources(makeMCPResources(context: context))
+    TauMCPServer.shared.setResources(makeMCPResources(context: context, generation: generation))
     TauMCPServer.shared.setTools(tools)
     if mcpSettingsDisposable == nil {
         mcpSettingsDisposable = (TauSettings.shared.signal |> map { ($0.mcpEnabled, $0.mcpPort) } |> distinctUntilChanged(isEqual: { $0 == $1 })).start(next: { enabled, port in
