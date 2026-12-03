@@ -5,6 +5,7 @@ import SwiftSignalKit
 import ApiCredentials
 import InAppSettings
 import TelegramContext
+import SettingsUI
 
 extension TelegramApplicationIcons.Icon {
     var path: String {

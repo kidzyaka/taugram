@@ -8,6 +8,7 @@ import TGUIKit
 import MurMurHash32
 import TelegramTheme
 import TelegramLinks
+import TelegramUtils
 import HiddenChats
 
 public enum SpotlightIdentifierSource : Equatable {

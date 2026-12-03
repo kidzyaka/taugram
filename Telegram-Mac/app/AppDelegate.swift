@@ -1058,7 +1058,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
                 
                 let previousBackingScale: Atomic<CGFloat> = Atomic(value: System.backingScale)
                 let signal: Signal<(theme: TelegramPresentationTheme, animated: Bool, chatStyleChanged: Bool)?, NoError> = combineLatest(queue: .mainQueue(), themeSettingsView(accountManager: accountManager), backingProperties.get(), systemThemeColorsSignal(), TauSettings.shared.signal |> map { $0.bubbleRadius } |> distinctUntilChanged) |> map { settings, backingScale, systemColors, bubbleRadius in // Taugram
-                    System.legacyMenu = settings.legacyMenu
                     let resolved = settings.palette.name == systemPalette.name ? settings.withUpdatedPalette(systemColors) : settings
                     return (resolved, backingScale, bubbleRadius) // Taugram
                 } |> deliverOn(resourcesQueue) |> map { settings, backingScale, bubbleRadius in // Taugram
