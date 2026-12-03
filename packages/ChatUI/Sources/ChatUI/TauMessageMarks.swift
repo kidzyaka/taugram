@@ -115,7 +115,7 @@ private final class TauEditHistoryModalController: ModalViewController {
 
         documentView.setFrameSize(NSMakeSize(contentWidth, max(y, 420)))
         scrollView.documentView = documentView
-        self.genericView.addSubview(scrollView)
+        self.view.addSubview(scrollView)
         self.readyOnce()
     }
 }
