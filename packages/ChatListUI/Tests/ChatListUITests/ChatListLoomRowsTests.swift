@@ -186,12 +186,12 @@ final class ChatListLoomRowsTests: XCTestCase {
         let items = ChatListLoomBench.sampleItems(ChatListLoomBench.sampleUsers(4), base: 1_700_000_000)
         let first = try XCTUnwrap(items.first)
         let short = ChatListLoomBench.sampleEntry(first, index: 0, mix: "shortChats")
-        guard case let .chat(_, _, _, _, _, _, appearMode, _, _, _, _, _) = short else { return XCTFail() }
+        guard case let .chat(_, _, _, _, _, _, appearMode, _, _, _, _, _, _) = short else { return XCTFail() }
         XCTAssertEqual(appearMode, .short)
         let anonymous = ChatListLoomBench.sampleItems(ChatListLoomBench.sampleUsers(4), base: 1_700_000_000, mix: "anonSaved").first { $0.renderedPeer.peerId.isAnonymousSavedMessages }
         let peerless = EngineChatList.Item(id: .chatList(first.renderedPeer.peerId), index: first.index, messages: first.messages, readCounters: first.readCounters, isMuted: false, draft: nil, threadData: nil, renderedPeer: EngineRenderedPeer(peerId: first.renderedPeer.peerId, peers: [:], associatedMedia: [:]), presence: nil, hasUnseenMentions: false, hasUnseenReactions: false, hasUnseenPollVotes: false, forumTopicData: nil, topForumTopicItems: [], hasFailed: false, isContact: false, autoremoveTimeout: nil, storyStats: nil, displayAsTopicList: false, isPremiumRequiredToMessage: false, mediaDraftContentType: nil)
         XCTAssertNil(peerless.renderedPeer.chatMainPeer)
-        let hiddenStatus: UIChatListEntry = .chat(first, [], nil, filter: .allChats, generalStatus: .hidden(false), selectedForum: nil, appearMode: .normal, hideContent: false, folders: nil, communityCategories: [:], canPreviewChat: false, assistantReply: false)
+        let hiddenStatus: UIChatListEntry = .chat(first, [], nil, filter: .allChats, generalStatus: .hidden(false), selectedForum: nil, appearMode: .normal, hideContent: false, folders: nil, communityCategories: [:], canPreviewChat: false, assistantReply: false, tauLocked: false)
         let threaded = EngineChatList.Item(id: .chatList(first.renderedPeer.peerId), index: first.index, messages: first.messages, readCounters: first.readCounters, isMuted: false, draft: nil, threadData: ChatListLoomBench.sampleTopicItems(ChatListLoomBench.sampleUsers(2), base: 1_700_000_000).first?.threadData, renderedPeer: first.renderedPeer, presence: nil, hasUnseenMentions: false, hasUnseenReactions: false, hasUnseenPollVotes: false, forumTopicData: nil, topForumTopicItems: [], hasFailed: false, isContact: true, autoremoveTimeout: nil, storyStats: nil, displayAsTopicList: false, isPremiumRequiredToMessage: false, mediaDraftContentType: nil)
         XCTAssertNotNil(threaded.threadData)
         let noPeer = try XCTUnwrap(ChatListLoomBench.sampleItems(ChatListLoomBench.sampleUsers(4), base: 1_700_000_000, mix: "noPeer").first { $0.renderedPeer.chatMainPeer == nil })
@@ -226,7 +226,7 @@ final class ChatListLoomRowsTests: XCTestCase {
         let peer = EnginePeer(ChatListLoomBench.sampleUsers(1)[0])
         let assistant = try XCTUnwrap(ChatListLoomRows.synthesized(.aiAssistant(ChatListAIAssistantItem(peer: peer, preview: "Ask me anything", timestamp: 1_700_000_000, isOnline: true, unread: 2))))
         XCTAssertEqual(assistant.synthetic, ChatListLoomRows.Synthetic(title: nil, pinned: true, card: true))
-        guard case let .chat(item, activities, addition, filter, status, forum, appearMode, hidden, folders, categories, preview, reply) = assistant.entry else { return XCTFail() }
+        guard case let .chat(item, activities, addition, filter, status, forum, appearMode, hidden, folders, categories, preview, reply, _) = assistant.entry else { return XCTFail() }
         XCTAssertEqual(item.renderedPeer.peerId, peer.id)
         XCTAssertEqual(item.messages.first?._asMessage().text, "Ask me anything")
         XCTAssertEqual(item.messages.first?.timestamp, 1_700_000_000)
@@ -249,14 +249,14 @@ final class ChatListLoomRowsTests: XCTestCase {
         XCTAssertNil(assistant.entry.index.pinningIndex)
 
         let silent = try XCTUnwrap(ChatListLoomRows.synthesized(.aiAssistant(ChatListAIAssistantItem(peer: peer, preview: "", timestamp: 1, isOnline: false))))
-        guard case let .chat(silentItem, _, _, _, _, _, _, _, _, _, _, _) = silent.entry else { return XCTFail() }
+        guard case let .chat(silentItem, _, _, _, _, _, _, _, _, _, _, _, _) = silent.entry else { return XCTFail() }
         XCTAssertTrue(silentItem.messages.isEmpty)
         XCTAssertNil(silentItem.readCounters)
 
         let pinnedChat = ChatListAIChatItem(id: 7, peer: peer, title: "Trip planning", preview: "Draft itinerary", timestamp: 1_700_000_100, unread: 3, pinned: 1)
         let aiChat = try XCTUnwrap(ChatListLoomRows.synthesized(.aiChat(pinnedChat, appearMode: .short, hideContent: true)))
         XCTAssertEqual(aiChat.synthetic, ChatListLoomRows.Synthetic(title: "Trip planning", pinned: true, card: false))
-        guard case let .chat(chatItem, _, _, _, _, _, chatAppear, chatHidden, _, _, _, _) = aiChat.entry else { return XCTFail() }
+        guard case let .chat(chatItem, _, _, _, _, _, chatAppear, chatHidden, _, _, _, _, _) = aiChat.entry else { return XCTFail() }
         XCTAssertEqual(chatAppear, .short)
         XCTAssertTrue(chatHidden)
         XCTAssertEqual(chatItem.readCounters?.count, 3)
@@ -266,7 +266,7 @@ final class ChatListLoomRowsTests: XCTestCase {
 
         let shown = Message(stableId: 9, stableVersion: 0, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Local, id: 9), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 42, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: peer._asPeer(), text: "Shown by the legacy item", attributes: [], media: [], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         let reused = try XCTUnwrap(ChatListLoomRows.synthesized(.aiChat(pinnedChat, appearMode: .normal, hideContent: false), messages: [shown]))
-        guard case let .chat(reusedItem, _, _, _, _, _, _, _, _, _, _, _) = reused.entry else { return XCTFail() }
+        guard case let .chat(reusedItem, _, _, _, _, _, _, _, _, _, _, _, _) = reused.entry else { return XCTFail() }
         XCTAssertEqual(reusedItem.messages.first?.timestamp, 42)
     }
 

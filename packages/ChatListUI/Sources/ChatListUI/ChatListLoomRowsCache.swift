@@ -615,7 +615,7 @@ extension ChatListLoomRows {
         case .synthetic:
             guard let synthetic = synthesized(entry.entry, messages: (item as? ChatListRowItem).map { row in row.message.map { [$0] } ?? [] }),
                   let rec = record(synthetic.entry, key: key, groupId: groupId, context: context, width: width, dates: cache.dates) else { return nil }
-            if case let .chat(chat, _, _, _, _, _, _, _, _, _, _, _) = synthetic.entry {
+            if case let .chat(chat, _, _, _, _, _, _, _, _, _, _, _, _) = synthetic.entry {
                 peers.append(contentsOf: avatarPeers(chat))
             }
             return applySynthetic(rec, synthetic.synthetic)

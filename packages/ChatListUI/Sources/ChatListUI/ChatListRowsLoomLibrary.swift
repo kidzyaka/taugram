@@ -102,7 +102,7 @@ enum ChatListLoomRows {
             let shown = messages ?? preview()
             let index = ChatListIndex(pinningIndex: nil, messageIndex: shown.first.map { MessageIndex($0) } ?? MessageIndex.absoluteLowerBound())
             let item = EngineChatList.Item(id: .chatList(peer.id), index: .chatList(index), messages: shown.map { EngineMessage($0) }, readCounters: readState, isMuted: false, draft: nil, threadData: nil, renderedPeer: EngineRenderedPeer(peer: peer), presence: nil, hasUnseenMentions: false, hasUnseenReactions: false, hasUnseenPollVotes: false, forumTopicData: nil, topForumTopicItems: [], hasFailed: false, isContact: true, autoremoveTimeout: nil, storyStats: nil, displayAsTopicList: false, isPremiumRequiredToMessage: false, mediaDraftContentType: nil)
-            return .chat(item, [], nil, filter: .allChats, generalStatus: nil, selectedForum: nil, appearMode: appearMode, hideContent: hideContent, folders: nil, communityCategories: [:], canPreviewChat: false, assistantReply: false)
+            return .chat(item, [], nil, filter: .allChats, generalStatus: nil, selectedForum: nil, appearMode: appearMode, hideContent: hideContent, folders: nil, communityCategories: [:], canPreviewChat: false, assistantReply: false, tauLocked: false)
         }
         switch entry {
         case let .aiAssistant(item):

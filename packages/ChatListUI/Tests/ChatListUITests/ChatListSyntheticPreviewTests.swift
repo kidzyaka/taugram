@@ -95,7 +95,7 @@ final class ChatListSyntheticPreviewTests: XCTestCase {
 
         if let demoId = ChatListLoomBench.htmlDemoIds.first,
            let synthesized = ChatListLoomRows.synthesized(.htmlDemo(0, demoId)),
-           case let .chat(item, _, _, _, _, _, _, _, _, _, _, _) = synthesized.entry {
+           case let .chat(item, _, _, _, _, _, _, _, _, _, _, _, _) = synthesized.entry {
             let demoMessage = try XCTUnwrap(item.messages.first?._asMessage())
             XCTAssertEqual(demoMessage.stableId, 1)
             XCTAssertEqual(demoMessage.id.namespace, Namespaces.Message.Local)

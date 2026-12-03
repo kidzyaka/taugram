@@ -231,7 +231,7 @@ public final class ChatListLoomBench {
     #endif
 
     public static func legacyItem(_ item: EngineChatList.Item, size: NSSize, context: any AccountContextProtocol) -> ChatListRow {
-        legacyItem(.chat(item, [], nil, filter: .allChats, generalStatus: nil, selectedForum: nil, appearMode: .normal, hideContent: false, folders: nil, communityCategories: [:], canPreviewChat: false, assistantReply: false), size: size, context: context)
+        legacyItem(.chat(item, [], nil, filter: .allChats, generalStatus: nil, selectedForum: nil, appearMode: .normal, hideContent: false, folders: nil, communityCategories: [:], canPreviewChat: false, assistantReply: false, tauLocked: false), size: size, context: context)
     }
 
     static func entries(_ items: [EngineChatList.Item], mix: String = "", leadingEntry: UIChatListEntry? = nil) -> [AppearanceWrapperEntry<UIChatListEntry>] {
@@ -283,7 +283,7 @@ public final class ChatListLoomBench {
             addition = UIChatAdditionalItem(item: EngineChatList.AdditionalItem(item: item, promoInfo: .init(content: content)), index: index)
         }
         let openForum = mix == "hiddenOpen" && index == 4 ? item.renderedPeer.peerId : nil
-        return .chat(item, [], addition, filter: .allChats, generalStatus: nil, selectedForum: openForum, appearMode: mix == "topicsShort" || mix == "shortChats" ? .short : .normal, hideContent: mix.hasPrefix("hidden") || mix == "archiveHidden", folders: mix == "tags" ? sampleFolders : nil, communityCategories: [:], canPreviewChat: false, assistantReply: mix == "marks" && index % 6 == 4)
+        return .chat(item, [], addition, filter: .allChats, generalStatus: nil, selectedForum: openForum, appearMode: mix == "topicsShort" || mix == "shortChats" ? .short : .normal, hideContent: mix.hasPrefix("hidden") || mix == "archiveHidden", folders: mix == "tags" ? sampleFolders : nil, communityCategories: [:], canPreviewChat: false, assistantReply: mix == "marks" && index % 6 == 4, tauLocked: false)
     }
 
     public static func legacyItem(_ entry: UIChatListEntry, size: NSSize, context: any AccountContextProtocol, savedMessages: Bool = false) -> ChatListRow {
@@ -496,11 +496,11 @@ public final class ChatListLoomBench {
     }
 
     public func highlight(_ item: EngineChatList.Item?) {
-        body.highlight(item.map { ChatListLoomRows.key(UIChatListEntry.chat($0, [], nil, filter: .allChats, generalStatus: nil, selectedForum: nil, appearMode: .normal, hideContent: false, folders: nil, communityCategories: [:], canPreviewChat: false, assistantReply: false).stableId) })
+        body.highlight(item.map { ChatListLoomRows.key(UIChatListEntry.chat($0, [], nil, filter: .allChats, generalStatus: nil, selectedForum: nil, appearMode: .normal, hideContent: false, folders: nil, communityCategories: [:], canPreviewChat: false, assistantReply: false, tauLocked: false).stableId) })
     }
 
     public func select(_ item: EngineChatList.Item?) {
-        body.select(item.map { ChatListLoomRows.key(UIChatListEntry.chat($0, [], nil, filter: .allChats, generalStatus: nil, selectedForum: nil, appearMode: .normal, hideContent: false, folders: nil, communityCategories: [:], canPreviewChat: false, assistantReply: false).stableId) })
+        body.select(item.map { ChatListLoomRows.key(UIChatListEntry.chat($0, [], nil, filter: .allChats, generalStatus: nil, selectedForum: nil, appearMode: .normal, hideContent: false, folders: nil, communityCategories: [:], canPreviewChat: false, assistantReply: false, tauLocked: false).stableId) })
     }
 }
 
