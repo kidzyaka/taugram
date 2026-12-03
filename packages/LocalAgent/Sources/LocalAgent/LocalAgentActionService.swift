@@ -224,6 +224,7 @@ public struct LocalAgentHooks {
     public var newsAccess: ((any AccountContextProtocol) -> LocalAgentNewsAccess)?
     public var lockdownFileRule: ((TelegramMediaFile, LockdownMode.Scope) -> LockdownMode.Rule)?
     public var confirmLockdownFileAction: ((TelegramMediaFile, Window, LockdownMode.Scope, String, String, String, @escaping (Bool) -> Void) -> Void)?
+    public var isHiddenChat: ((PeerId) -> Bool)?
 
     public init(folderPredicate: @escaping (ChatListFilter) -> ChatListFilterPredicate?) {
         self.folderPredicate = folderPredicate

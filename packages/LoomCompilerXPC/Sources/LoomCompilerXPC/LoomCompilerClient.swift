@@ -3,7 +3,7 @@ import LoomCore
 import LoomUI
 
 public final class LoomCompilerClient {
-    public static let shared = LoomCompilerClient(makeConnection: { NSXPCConnection(serviceName: LoomCompilerXPCInterface.serviceName) })
+    public static let shared = LoomCompilerClient(makeConnection: { NSXPCConnection(serviceName: LoomCompilerXPCInterface.embeddedServiceName() ?? LoomCompilerXPCInterface.serviceName) })
 
     private let lock = NSLock()
     private var connection: NSXPCConnection?

@@ -52,6 +52,18 @@ class PreserveSymbolsTests(unittest.TestCase):
     def bundles(self):
         return list(self.symbols.glob("42/100/beta/*"))
 
+    def test_taugram_bundle_without_firebase_plist_succeeds(self):
+        shutil.rmtree(self.build / "Telegram.app")
+        shutil.move(
+            str(self.build / "telegrammacos.xcarchive/dSYMs/Telegram.app.dSYM"),
+            str(self.build / "telegrammacos.xcarchive/dSYMs/Taugram.app.dSYM"),
+        )
+        (self.build / "Taugram.app/Contents/Resources").mkdir(parents=True)
+        self.collect()
+        bundle, = self.bundles()
+        self.assertFalse((bundle / "GoogleService-Info.plist").exists())
+        self.assertTrue((bundle / "telegrammacos.xcarchive/dSYMs/Taugram.app.dSYM").is_dir())
+
     def test_preserved_bundle_survives_checkout_cleanup_and_next_build(self):
         result = self.collect()
         bundle, = self.bundles()

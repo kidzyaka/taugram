@@ -379,6 +379,9 @@ final class TelegramAgentEnvironment: LocalAgentEnvironment {
     static let savedAliases: Set<String> = ["me", "self", "saved", "saved messages", "@me"]
 
     func agentCanSee(_ peerId: PeerId) -> Bool {
+        if LocalAgentHooks.shared?.isHiddenChat?(peerId) == true {
+            return false
+        }
         return !HiddenChatsContext.context(for: context.account).current.hiddenPeerIds.contains(peerId)
     }
 

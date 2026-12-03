@@ -14,7 +14,7 @@ import quickSwitcher
 
 state mode = "quick"
 state query = ""
-state list = ["ready": false, "items": [], "accountsLimit": 0] from quickSwitcher.peers(query)
+state list = ["ready": false, "items": [], "accountsLimit": 0, "totalAccounts": 0] from quickSwitcher.peers(query)
 state forum = ""
 state forumGeneration = 0
 state topicReply = nil from quickSwitcher.topics(["peer": forum, "generation": forumGeneration])
@@ -122,9 +122,9 @@ on activate(id) {
         let item = find(list.items, x => x.id == id && selectable(x))
         if item != nil {
             if item.kind == "addAccount" {
-                let accounts = filter(list.items, x => x.kind == "peer")
-                if count(accounts) == list.accountsLimit && !any(accounts, a => a.premium) {
-                    quickSwitcher.accountsLimit(count(accounts))
+                let count = max(list.totalAccounts, count(filter(list.items, x => x.kind == "peer")))
+                if list.accountsLimit > 0 && count >= list.accountsLimit {
+                    quickSwitcher.accountsLimit(count)
                 } else {
                     quickSwitcher.addAccount()
                 }

@@ -53,6 +53,7 @@ import TextRecognizing
 import ChatExportUI
 import NewsUI
 import ApiCredentials
+import TauSettings
 import UserNotifications
 
 private func enqueueAgentFile(_ context: any AccountContextProtocol, _ peerId: PeerId, _ path: String, _ kind: LocalAgentFile.Kind, _ caption: String, _ entities: [MessageTextEntity], _ threadId: Int64?, _ replyTo: MessageId?) -> Signal<[MessageId?], NoError> {
@@ -1108,6 +1109,9 @@ func installLocalAgentHooks() {
     }
     hooks.confirmLockdownFileAction = { file, window, scope, title, information, action, completion in
         confirmLockdownFileAction(file, for: window, scope: scope, title: title, information: information, action: action, completion: completion)
+    }
+    hooks.isHiddenChat = { peerId in
+        TauChatLock.shared.isLockedChat(peerId)
     }
     LocalAgentHooks.install(hooks)
     ChatAgentHooks.install(ChatAgentHooks(transform: { peerId, event, text in

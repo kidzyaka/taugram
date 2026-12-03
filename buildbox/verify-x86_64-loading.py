@@ -10,6 +10,9 @@ from pathlib import Path
 
 
 MINIMUM_MACOS = (10, 13, 0)
+OPTIONAL_XPC_MINIMUMS = {
+    "Contents/XPCServices/TaugramSpeech.xpc": (14, 0, 0),
+}
 SYSTEM_SWIFT_MACOS = (10, 14, 4)
 SYSTEM_SWIFT_FOLDER = "/usr/lib/swift/"
 SWIFT_NETWORK_MONITOR_METADATA = "_$s7Network13NWPathMonitorCMa"
@@ -175,6 +178,13 @@ class Checker:
             return ", ".join(names[:3]) + f" and {len(names) - 3} more"
         return ", ".join(names)
 
+    def max_minimum_for(self, path):
+        relative = self.name(path)
+        for prefix, limit in OPTIONAL_XPC_MINIMUMS.items():
+            if relative == prefix or relative.startswith(prefix + "/"):
+                return limit
+        return MINIMUM_MACOS
+
     def check_image(self, image):
         if not image.has_x86_64:
             return
@@ -182,10 +192,11 @@ class Checker:
             self.problems.append(f"{self.name(image.path)} has no macOS minimum version for x86_64")
             return
         minimum = max(image.minimums)
-        if minimum > MINIMUM_MACOS:
+        allowed = self.max_minimum_for(image.path)
+        if minimum > allowed:
             loaders = self.loaders.get(image.path)
             users = f"; loaded by {self.listed(loaders)}" if loaders else ""
-            self.problems.append(f"{self.name(image.path)} needs macOS {version_text(minimum)} on x86_64, the app supports {version_text(MINIMUM_MACOS)}{users}")
+            self.problems.append(f"{self.name(image.path)} needs macOS {version_text(minimum)} on x86_64, the app supports {version_text(allowed)}{users}")
         if minimum < SYSTEM_SWIFT_MACOS:
             for dependency, weak in image.dependencies:
                 if dependency.startswith(SYSTEM_SWIFT_FOLDER) and not weak:

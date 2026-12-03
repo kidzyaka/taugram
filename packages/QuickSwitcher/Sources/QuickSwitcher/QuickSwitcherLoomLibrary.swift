@@ -38,11 +38,11 @@ enum QuickSwitcherLoomLibrary {
     }
 
     static func make(context: any AccountContextProtocol, source: QuickSwitcherSource) -> (libraries: LoomLibraries, images: QuickSwitcherImages) {
-        let peers: (String) -> Signal<[Entry], NoError>
+        let peers: (String) -> Signal<(entries: [Entry], totalAccounts: Int), NoError>
         switch source {
         case .quick:
             let recentlyUsed = Array((AppActions.perform(.quickSwitcherRecentlyPeerUsed, context) ?? []).prefix(3))
-            peers = { quickEntries(context: context, recentlyUsed: recentlyUsed, query: $0) }
+            peers = { quickEntries(context: context, recentlyUsed: recentlyUsed, query: $0) |> map { ($0, 0) } }
         case .accounts:
             peers = { accountEntries(context: context, query: $0) }
         }
@@ -52,13 +52,13 @@ enum QuickSwitcherLoomLibrary {
         return make(context: context, peers: peers, topics: topics)
     }
 
-    static func make(context: any AccountContextProtocol, peers: @escaping (String) -> Signal<[Entry], NoError>, topics: @escaping (PeerId) -> Signal<[Topic], NoError>) -> (libraries: LoomLibraries, images: QuickSwitcherImages) {
+    static func make(context: any AccountContextProtocol, peers: @escaping (String) -> Signal<(entries: [Entry], totalAccounts: Int), NoError>, topics: @escaping (PeerId) -> Signal<[Topic], NoError>) -> (libraries: LoomLibraries, images: QuickSwitcherImages) {
         let libraries = LoomLibraries([LoomTelegramLibraries.quickSwitcher])
         let images = QuickSwitcherImages(fallback: (context as? LoomUIContextProviding)?.loomImages)
 
         libraries.implementSource("quickSwitcher.peers") { args, _, update in
-            let disposable = (peers(args.first?.text ?? "") |> deliverOnMainQueue).start(next: { entries in
-                update(record(entries, images: images))
+            let disposable = (peers(args.first?.text ?? "") |> deliverOnMainQueue).start(next: { result in
+                update(record(result.entries, images: images, totalAccounts: result.totalAccounts))
             })
             return { disposable.dispose() }
         }
@@ -101,7 +101,13 @@ enum QuickSwitcherLoomLibrary {
             context.sharedContext.switchToAccount(id: AccountRecordId(rawValue: raw), action: nil)
         }
         libraries.implementAction("quickSwitcher.addAccount") { _, _ in
-            context.sharedContext.beginNewAuth(testingEnvironment: false)
+            _ = (context.sharedContext.activeAccountsWithInfo |> take(1) |> deliverOnMainQueue).start(next: { _, accounts in
+                if accounts.count >= TauSettings.accountsLimit {
+                    AppActions.perform(.quickSwitcherShowAccountsLimit, context, accounts.count)
+                } else {
+                    context.sharedContext.beginNewAuth(testingEnvironment: false)
+                }
+            })
         }
         libraries.implementAction("quickSwitcher.accountsLimit") { args, _ in
             AppActions.perform(.quickSwitcherShowAccountsLimit, context, args.first?.asInt ?? TauSettings.accountsLimit)
@@ -109,10 +115,11 @@ enum QuickSwitcherLoomLibrary {
         return (libraries, images)
     }
 
-    static func record(_ entries: [Entry], images: QuickSwitcherImages) -> Value {
+    static func record(_ entries: [Entry], images: QuickSwitcherImages, totalAccounts: Int = 0) -> Value {
         .record([
             "ready": .bool(true),
             "accountsLimit": .int(TauSettings.accountsLimit),
+            "totalAccounts": .int(totalAccounts),
             "items": .list(entries.map { entry in
                 switch entry.kind {
                 case let .header(id):
@@ -239,15 +246,15 @@ enum QuickSwitcherLoomLibrary {
         }
     }
 
-    private static func accountEntries(context: any AccountContextProtocol, query: String) -> Signal<[Entry], NoError> {
-        let premiumIsBlocked = context.premiumIsBlocked
+    private static func accountEntries(context: any AccountContextProtocol, query: String) -> Signal<(entries: [Entry], totalAccounts: Int), NoError> {
         return context.sharedContext.activeAccountsWithInfo |> take(1) |> deliverOn(prepareQueue) |> map { primary, accounts in
             let lowered = query.lowercased()
+            let totalAccounts = accounts.count
             let peers = accounts.sorted(by: { lhs, _ in lhs.account.id == primary }).filter {
                 query.isEmpty || $0.peer.displayTitle.lowercased().contains(lowered)
             }
             let limit = TauSettings.accountsLimit
-            return entries(peers, recentlyUsed: [], displayAsSaved: false, canAddAccount: limit > peers.count)
+            return (entries(peers, recentlyUsed: [], displayAsSaved: false, canAddAccount: limit > totalAccounts), totalAccounts)
         }
     }
 

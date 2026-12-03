@@ -143,6 +143,14 @@ class X86LoadingTests(unittest.TestCase):
         self.shared_core(minimum="12.0")
         self.assertProblem("Contents/Frameworks/SharedCore.framework/Versions/A/SharedCore needs macOS 12.0 on x86_64")
 
+    def test_taugram_speech_xpc_allows_macos_14(self):
+        self.make_app()
+        speech = self.contents / "XPCServices/TaugramSpeech.xpc/Contents/MacOS/TaugramSpeech"
+        self.binary(speech, "executable", minimum="14.0")
+        self.assertEqual(self.problems(), [])
+        self.binary(speech, "executable", minimum="15.0")
+        self.assertProblem("Contents/XPCServices/TaugramSpeech.xpc/Contents/MacOS/TaugramSpeech needs macOS 15.0 on x86_64, the app supports 14.0")
+
     def test_runtime_library_built_for_a_newer_macos_names_its_loader(self):
         self.make_app()
         self.binary(self.frameworks / "libswiftCompatibilitySpan.dylib", "dylib", minimum="13.1", install_name="@rpath/libswiftCompatibilitySpan.dylib")

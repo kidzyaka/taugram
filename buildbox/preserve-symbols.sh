@@ -20,13 +20,16 @@ case "$action" in
         mkdir -p "$inputs"
         git -C "$project" rev-parse HEAD > "$inputs/commit.txt"
         printf '%s\n' "$channel" > "$inputs/channel.txt"
-        plist="$build/Telegram.app/Contents/Resources/GoogleService-Info.plist"
-        if [ "$channel" = beta ] || [ -f "$plist" ]; then
+        plist="$build/Taugram.app/Contents/Resources/GoogleService-Info.plist"
+        if [ ! -f "$plist" ]; then
+            plist="$build/Telegram.app/Contents/Resources/GoogleService-Info.plist"
+        fi
+        if [ -f "$plist" ]; then
             cp "$plist" "$inputs/GoogleService-Info.plist"
         fi
         ;;
     collect)
-        test -d "$build/telegrammacos.xcarchive/dSYMs/Telegram.app.dSYM"
+        test -d "$build/telegrammacos.xcarchive/dSYMs/Taugram.app.dSYM" || test -d "$build/telegrammacos.xcarchive/dSYMs/Telegram.app.dSYM"
         test -d "$build/telegrammacos.xcarchive/dSYMs/SharedCore.framework.dSYM"
         test -s "$inputs/commit.txt"
         project_id="${CI_PROJECT_ID:-$(printf '%s' "$project" | shasum -a 256 | cut -c1-16)}"

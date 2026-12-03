@@ -141,7 +141,7 @@ else
     sh ./scripts/time-step.sh harness-build env CODESIGN_IDENTITY=- "$HARNESS/build.sh"
 
     set +u
-    source internal-sign-notarize.sh "$BUILD_OUTPUT" "$PWD" Telegram.app "$HOME/.credentials/dsa-$tag"
+    source internal-sign-notarize.sh "$BUILD_OUTPUT" "$PWD" Taugram.app "$HOME/.credentials/dsa-$tag"
     set -u
     cp "$archive_path" "$ARTIFACTS/$base_app_name-harness.app.zip"
 fi
@@ -169,7 +169,7 @@ ls -la "$KEEP"
 set +u
 export bot_id bot_token harness_files_channel_id harness_files_channel_name
 if [ -z "${HARNESS_DICTATOR_ONLY:-}" ]; then
-    bash ./buildbox/harness-publish.sh "$archive_path" "$TELEGRAM_HARNESS_BUILD" "$BUILD_OUTPUT/Telegram.app" "$HOME/.credentials/dsa-$tag/dsa_priv.pem" "$harness_telegram_versions_channel_id" "Telegram harness" "${harness_telegram_versions_channel_name:-lkqweflkqwe}" \
+    bash ./buildbox/harness-publish.sh "$archive_path" "$TELEGRAM_HARNESS_BUILD" "$BUILD_OUTPUT/Taugram.app" "$HOME/.credentials/dsa-$tag/dsa_priv.pem" "$harness_telegram_versions_channel_id" "Telegram harness" "${harness_telegram_versions_channel_name:-lkqweflkqwe}" \
         || echo "warning: Telegram harness $TELEGRAM_HARNESS_BUILD is built and notarized but was not published as an update"
 fi
 published="$CI_BUILD_LOG_DIR/dictator-published.txt"

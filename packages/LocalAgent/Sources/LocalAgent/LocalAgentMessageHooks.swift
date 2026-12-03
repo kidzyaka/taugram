@@ -264,6 +264,9 @@ public final class LocalAgentMessageHooks {
     }
 
     public func post(_ event: LocalAgentAppHook.Event, chat: Int64, kind: String, title: String, messages: [[String: Any]]) -> Bool {
+        if LocalAgentHooks.shared?.isHiddenChat?(PeerId(chat)) == true {
+            return false
+        }
         guard let store = currentStore() else {
             return false
         }
@@ -385,6 +388,9 @@ public final class LocalAgentMessageHooks {
     }
 
     private func isHiddenChat(_ peerId: PeerId) -> Bool {
+        if LocalAgentHooks.shared?.isHiddenChat?(peerId) == true {
+            return true
+        }
         guard let account = self.engine?.account else {
             return false
         }

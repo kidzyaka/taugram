@@ -1,4 +1,5 @@
 import Foundation
+import Postbox
 import SwiftSignalKit
 import TelegramCore
 import LockdownMode
@@ -316,6 +317,9 @@ public final class AIAssistantService {
     }
 
     public func appHooks(_ event: LocalAgentAppHook.Event, chat: Int64, kind: String? = nil) -> [LocalAgentAppHook] {
+        guard LocalAgentHooks.shared?.isHiddenChat?(PeerId(chat)) != true else {
+            return []
+        }
         guard LockdownMode.effectiveRule(for: .assistant) == .allow, let status = connectionValue.with({ $0 }).status, status.ready, status.paired, status.hooks > 0 else {
             return []
         }
@@ -330,7 +334,8 @@ public final class AIAssistantService {
     }
 
     public func postAppHookEvent(_ event: LocalAgentAppHook.Event, chat: Int64, kind: String, title: String, messages: [[String: Any]]) {
-        guard LockdownMode.effectiveRule(for: .assistant) == .allow else {
+        guard LockdownMode.effectiveRule(for: .assistant) == .allow,
+              LocalAgentHooks.shared?.isHiddenChat?(PeerId(chat)) != true else {
             return
         }
         if LocalAgentMessageHooks.shared.post(event, chat: chat, kind: kind, title: title, messages: messages) {

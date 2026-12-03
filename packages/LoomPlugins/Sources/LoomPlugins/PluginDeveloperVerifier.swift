@@ -55,7 +55,9 @@ enum LoomPluginDeveloperVerifier {
     private static func authenticatedIdentity() -> Identity? {
         let url = Bundle.main.bundleURL.appendingPathComponent("Contents/XPCServices", isDirectory: true)
             .appendingPathComponent(LoomCMSVerifierInterface.bundleName, isDirectory: true)
-        guard let bundleID = Bundle(url: url)?.bundleIdentifier, bundleID == serviceBundleID else { return nil }
+        let expectedBundleID = Bundle.main.bundleIdentifier.map { "\($0).LoomCMSVerifier" }
+        guard let bundleID = Bundle(url: url)?.bundleIdentifier,
+              bundleID == serviceBundleID || (expectedBundleID != nil && bundleID == expectedBundleID) else { return nil }
         var running: SecCode?
         var app: SecStaticCode?
         var helper: SecStaticCode?
