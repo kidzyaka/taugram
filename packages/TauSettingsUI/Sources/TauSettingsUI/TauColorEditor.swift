@@ -431,7 +431,7 @@ public func TauColorEditorController(context: any AccountContextProtocol) -> Vie
     }
     let mediaMeasure: LoomNativeControlMeasure = { element, width in
         guard element.style.image.hasPrefix("taugram:preview:"), let preview else { return nil }
-        return CGSize(width: width, height: preview.height(width: width))
+        return CGSize(width: width, height: preview.height(width))
     }
 
     let controller = LoomScreens.make(
