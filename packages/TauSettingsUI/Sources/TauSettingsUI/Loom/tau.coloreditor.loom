@@ -25,7 +25,10 @@ on select(id) {
 on menu(id) {
     if id == "bubbleRadius" { ui.menu("pickRadius", data.radiusMenu) }
 }
-on pickRadius(value) { taugram.colorRadius(num(value)) }
+on pickRadius(value) {
+    let parsed = parseInt(value)
+    if parsed != nil { taugram.colorRadius(parsed ?? data.bubbleRadius) }
+}
 
 SettingsScreen {
     if data.ready {
