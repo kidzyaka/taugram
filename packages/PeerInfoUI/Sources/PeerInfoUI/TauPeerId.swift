@@ -99,7 +99,7 @@ final class PeerInfoTauRolePill {
         let title = role.title
         let fill = filled ? NSColor(0x534AB7) : violet.withAlphaComponent(0.15)
         self.loomFill = fill
-        self.loomGlass = useGlass ? PeerInfoLoomPillGlass(radius: Self.height / 2, tint: fill, tintAlpha: filled ? 0.85 : 0.2, appearance: filled ? .forceDark : nil) : nil
+        self.loomGlass = useGlass ? PeerInfoLoomPillGlass(radius: Self.height / 2, tint: fill, appearance: filled ? .forceDark : nil, tintAlpha: filled ? 0.85 : 0.2) : nil
         let text = NSAttributedString.initialize(string: title, color: filled ? .white : violet, font: .medium(.text))
         self.titleLayout = PeerInfoLoomPillText.measure(text)
         self.label = title
