@@ -11,6 +11,40 @@ index 6e92795fe54fb12506144f2ecc236d6c32c55c24..9572cf06b4bbb1a8a7c2df8fb302080c
      declareEncodable(ReplyMarkupMessageAttribute.self, f: { ReplyMarkupMessageAttribute(decoder: $0) })
      declareEncodable(OutgoingChatContextResultMessageAttribute.self, f: { OutgoingChatContextResultMessageAttribute(decoder: $0) })
      declareEncodable(HttpReferenceMediaResource.self, f: { HttpReferenceMediaResource(decoder: $0) })
+diff --git a/submodules/TelegramCore/Sources/AccountManager/AccountManagerImpl.swift b/submodules/TelegramCore/Sources/AccountManager/AccountManagerImpl.swift
+index 52a6edee290aef51e8ad7901cc76e15a28306520..9b1d937ec9ef78b264bfc3f22f868f6f6bd5a818 100644
+--- a/submodules/TelegramCore/Sources/AccountManager/AccountManagerImpl.swift
++++ b/submodules/TelegramCore/Sources/AccountManager/AccountManagerImpl.swift
+@@ -766,9 +766,10 @@ final class AccountManagerImpl<Types: AccountManagerTypes> {
+     }
+ }
+ 
+-private let sharedQueue = Queue()
++private let accountManagerSharedQueue = Queue() // Taugram
+ 
+ public final class AccountManager<Types: AccountManagerTypes> {
++    public static var sharedQueue: Queue { return accountManagerSharedQueue } // Taugram
+     public let basePath: String
+     public let mediaBox: MediaBox
+     private let queue: Queue
+@@ -781,7 +782,7 @@ public final class AccountManager<Types: AccountManagerTypes> {
+     }
+     
+     public init(basePath: String, isTemporary: Bool, isReadOnly: Bool, useCaches: Bool, removeDatabaseOnError: Bool, accessChallenge: AccountManagerAccessChallenge, encryptionParameters: ValueBoxEncryptionParameters? = nil) {
+-        self.queue = sharedQueue
++        self.queue = accountManagerSharedQueue // Taugram
+         self.basePath = basePath
+         var temporarySessionId: Int64 = 0
+         arc4random_buf(&temporarySessionId, 8)
+@@ -821,7 +822,7 @@ public final class AccountManager<Types: AccountManagerTypes> {
+     }
+     
+     public static func openReadOnly(basePath: String, useCaches: Bool, removeDatabaseOnError: Bool, accessChallenge: AccountManagerAccessChallenge, encryptionParameters: ValueBoxEncryptionParameters? = nil) -> AccountManager<Types>? {
+-        let queue = sharedQueue
++        let queue = accountManagerSharedQueue // Taugram
+         var temporarySessionId: Int64 = 0
+         arc4random_buf(&temporarySessionId, 8)
+         var impl: AccountManagerImpl<Types>?
 diff --git a/submodules/TelegramCore/Sources/Network/FetchV2.swift b/submodules/TelegramCore/Sources/Network/FetchV2.swift
 index c916f267d9232cea1f3362aa5c365174531b46b4..537f7c9be91e7947c470b257d33ee84c7d5fe9c3 100644
 --- a/submodules/TelegramCore/Sources/Network/FetchV2.swift
