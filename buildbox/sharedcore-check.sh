@@ -73,8 +73,8 @@ for arch in $archs; do
         imports_of "$tmp/binary" SharedCore > "$tmp/imports"
         imports_of "$tmp/binary" "<weak-def-coalesce>" | comm -12 - "$full" >> "$tmp/imports"
         sort -u -o "$tmp/imports" "$tmp/imports"
-        if [ "$(basename "$binary")" = "Telegram" ] && [ ! -s "$tmp/imports" ]; then
-            fail "Telegram ($arch) imports nothing from SharedCore"
+        if [ "$(basename "$binary")" = "$app_exec" ] && [ ! -s "$tmp/imports" ]; then
+            fail "$app_exec ($arch) imports nothing from SharedCore"
         fi
         comm -23 "$tmp/imports" "$tmp/exports" > "$tmp/missing"
         if [ -s "$tmp/missing" ]; then
