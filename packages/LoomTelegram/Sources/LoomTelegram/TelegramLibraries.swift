@@ -5040,6 +5040,7 @@ extension LoomTelegramLibraries {
     ])
 }
 
+extension LoomTelegramLibraries {
     public static let taugram = LoomLibrary(name: "taugram", summary: "Taugram settings, theme color editor, offline speech models, MCP agent log and message menu configuration.", functions: [
         LoomFunction("settings", kind: .source, access: .app, summary: "Source: current Taugram settings screen state."),
         LoomFunction("colorEditor", kind: .source, access: .app, summary: "Source: current Taugram theme color editor state."),
