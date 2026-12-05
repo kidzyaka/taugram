@@ -10,6 +10,9 @@ import SwiftSignalKit
 import CurrencyFormat
 import CoreText
 import QuartzCore
+import LoomCompiler
+import LoomCore
+import LoomTelegram
 import Metal
 @testable import WalletUI
 
@@ -318,7 +321,7 @@ private func submoduleDefaultAccent(for parent: TelegramBuiltinTheme, isDark: Bo
         return .night
     case .nightAccent:
         return .nightTinted
-    case .system:
+    case .system, .monochrome, .monochromeDark:
         return isDark ? .night : .day
     }
 }
@@ -445,16 +448,17 @@ private func submoduleSendFeeDisplayWithoutRecipient(amount: Int64, shouldSendAl
 }
 
 @available(macOS 10.15, *)
-private func actualSendFeeDisplay(_ display: WalletSendFeeDisplay?) -> SubmoduleSendFeeDisplay? {
-    switch display {
-    case .none:
-        return .hidden
-    case .loading:
-        return .loading
-    case .unavailable:
-        return .unavailable
-    case .value:
-        return nil
+private func actualSendFeeDisplay(_ runtime: LoomRuntime, state: WalletSendState) throws -> SubmoduleSendFeeDisplay? {
+    runtime.set("data", WalletSendLoomLibrary.record(state, presentationRevision: 0, buttonRevision: 0, ratePill: .null, recipient: .null, recipientHeight: .null))
+    _ = runtime.flush()
+    var row: Element?
+    runtime.root.forEachDescendant { if $0.style.id == "fees" { row = $0 } }
+    let fees = try XCTUnwrap(row)
+    if fees.kind == .spacer { return .hidden }
+    switch fees.style.accessibilityValue.asString {
+    case "VoiceOver.Common.Loading": return .loading
+    case "": return .unavailable
+    default: return nil
     }
 }
 
@@ -850,7 +854,7 @@ private struct SubmoduleSuppressedCollectibles {
     }
 }
 
-final class WalletSubmoduleCompatibilityTests: XCTestCase {
+final class WalletSubmoduleCompatibilityTests: WalletUITestCase {
     private let walletAddress = "0:" + String(repeating: "1", count: 64)
     private let otherAddress = "0:" + String(repeating: "2", count: 64)
 
@@ -916,17 +920,14 @@ final class WalletSubmoduleCompatibilityTests: XCTestCase {
         XCTAssertNil(WalletContext.Collectible(address: "nft", name: "Gift", kind: .gift).image)
     }
 
-    func testCollectibleLottieDataMatchesSubmodule() throws {
+    func testCollectibleLottieDataPreservesCompressedPayload() throws {
         let json = try JSONSerialization.data(withJSONObject: ["v": "5.7", "fr": 60, "layers": []])
         let gzipped = try XCTUnwrap(TGGZipData(json, -1))
         let array = try JSONSerialization.data(withJSONObject: [1, 2, 3])
         let text = Data("not json".utf8)
         let oversized = Data(repeating: 0x20, count: 5 * 1024 * 1024 + 1)
-        for data in [json, gzipped, array, text, oversized, Data()] {
-            XCTAssertEqual(walletCollectibleLottieData(data), submoduleCollectibleLottieData(data))
-        }
         XCTAssertEqual(walletCollectibleLottieData(json), json)
-        XCTAssertEqual(walletCollectibleLottieData(gzipped), json)
+        XCTAssertEqual(walletCollectibleLottieData(gzipped), gzipped)
         XCTAssertNil(walletCollectibleLottieData(array))
         XCTAssertNil(walletCollectibleLottieData(text))
         XCTAssertNil(walletCollectibleLottieData(oversized))
@@ -1395,7 +1396,12 @@ final class WalletSubmoduleCompatibilityTests: XCTestCase {
         }
     }
 
-    func testSendFeeWithoutRecipientMatchesSubmodule() {
+    func testSendFeeWithoutRecipientMatchesSubmodule() throws {
+        WalletTestTheme.install()
+        let source = try String(contentsOf: repositoryRoot().appendingPathComponent("packages/WalletUI/Sources/WalletUI/Loom/wallet.send.loom"), encoding: .utf8)
+        let libraries = LoomTelegramLibraries.registry()
+        let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
+        let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
         let covered = WalletGaslessInfo(available: true, left: 5, resetAt: 0, minAmount: 1_000_000_000, relayerAddress: otherAddress)
         let notCovered = WalletGaslessInfo(available: false, left: 0, resetAt: 0, minAmount: 1_000_000_000, relayerAddress: otherAddress)
         let resolutions: [(isResolving: Bool, submodule: SubmoduleSendPeerAddressResolution.State)] = [(true, .loading), (false, .failed)]
@@ -1412,7 +1418,7 @@ final class WalletSubmoduleCompatibilityTests: XCTestCase {
                         state.gaslessInfo = info
                         state.gaslessMinAmount = 1_000_000_000
                         let submodule = submoduleSendFeeDisplayWithoutRecipient(amount: amount, shouldSendAll: walletShouldSendAll(state), gaslessInfo: info, minimumAmount: 1_000_000_000, resolution: resolution.submodule, walletIsLoading: walletIsLoading)
-                        XCTAssertEqual(actualSendFeeDisplay(walletSendFeeDisplay(state)), submodule, "amount \(amount) info \(String(describing: info)) loading \(walletIsLoading) \(resolution.submodule)")
+                        XCTAssertEqual(try actualSendFeeDisplay(runtime, state: state), submodule, "amount \(amount) info \(String(describing: info)) loading \(walletIsLoading) \(resolution.submodule)")
                     }
                 }
             }

@@ -18,6 +18,10 @@ PROJECTS=(
     core-xprojects/tde2e/tde2e.xcodeproj/project.pbxproj
     core-xprojects/wallet-engine/WalletEngine.xcodeproj/project.pbxproj
     core-xprojects/mtproto-engine/MTProtoEngine.xcodeproj/project.pbxproj
+    core-xprojects/nova-engine/NovaEngine.xcodeproj/project.pbxproj
+)
+XCCONFIGS=(
+    submodules/Sparkle/Configurations/ConfigCommon.xcconfig
 )
 TELEGRAM_CORE_MANIFEST=submodules/telegram-ios/submodules/TelegramCore/Package.swift
 SHADER_MANIFESTS=(
@@ -26,7 +30,7 @@ SHADER_MANIFESTS=(
     submodules/telegram-ios/submodules/MetalEngine/Package.swift
 )
 SHADER_RESOURCES='(,\s*resources:\s*\[\s*\.copy\("[^"]+\.metal"\)(?:\s*,\s*\.copy\("[^"]+\.metal"\))*\s*\])'
-BUILD_CONFIGURATION='^\t\t([0-9A-Fa-f]{24}) (?:/\*[^\n]*?\*/ )?= \{\n\t\t\tisa = XCBuildConfiguration;\n.*?^\t\t\};\n'
+BUILD_CONFIGURATION='^\t\t([0-9A-Fa-f]{24}) (?:/\*[^\n]*?\*/ )?= \{\n\t\t\t"?isa"? = "?XCBuildConfiguration"?;\n.*?^\t\t\};\n'
 failed=0
 
 usage() {
@@ -64,8 +68,8 @@ update() {
 }
 
 raise_deployment_target() {
-    perl -pi -e 's/(MACOSX_DEPLOYMENT_TARGET = )(?:10|11)(?:\.\d+)*;/${1}12.0;/g' "$2"
-    if grep -qE 'MACOSX_DEPLOYMENT_TARGET = "?1[01]\.' "$2"; then
+    perl -pi -e 's/("?MACOSX_DEPLOYMENT_TARGET"? = "?)(?:10|11)(?:\.\d+)*("?;)/${1}12.0$2/g' "$2"
+    if grep -qE '"?MACOSX_DEPLOYMENT_TARGET"? = "?1[01]\.' "$2"; then
         fail "unexpected layout, set 12.0 by hand: $1"
     fi
 }
@@ -80,7 +84,7 @@ restore_deployment_target() {
         my %original;
         while ($head =~ /$ENV{BUILD_CONFIGURATION}/gms) {
             my ($id, $entry) = ($1, $&);
-            $original{$id} = $1 if $entry =~ /MACOSX_DEPLOYMENT_TARGET = ([^;]+);/;
+            $original{$id} = $1 if $entry =~ /"?MACOSX_DEPLOYMENT_TARGET"? = "?([^";]+)"?;/;
         }
         open my $in, "<", $file or die "$file: $!\n";
         my $text = <$in>;
@@ -89,7 +93,7 @@ restore_deployment_target() {
         $restored =~ s{$ENV{BUILD_CONFIGURATION}}{
             my ($id, $entry) = ($1, $&);
             my $value = $original{$id};
-            $entry =~ s/(MACOSX_DEPLOYMENT_TARGET = )12\.0;/$1$value;/ if defined $value;
+            $entry =~ s/("?MACOSX_DEPLOYMENT_TARGET"? = "?)12\.0("?;)/$1$value$2/ if defined $value;
             $entry;
         }gmse;
         exit 0 if $restored eq $text;
@@ -99,9 +103,37 @@ restore_deployment_target() {
     ' "$2" <<< "$head" || fail "restore by hand: $1"
 }
 
+raise_xcconfig_deployment_target() {
+    perl -pi -e 's/^(\s*MACOSX_DEPLOYMENT_TARGET\s*=\s*)(?:10|11)(?:\.\d+)*(\s*)$/${1}12.0$2/' "$2"
+    if grep -qE '^[[:space:]]*MACOSX_DEPLOYMENT_TARGET[[:space:]]*=[[:space:]]*1[01]\.' "$2"; then
+        fail "unexpected layout, set 12.0 by hand: $1"
+    fi
+}
+
+restore_xcconfig_deployment_target() {
+    local head
+    head="$(head_version "$2")" || { fail "not in HEAD: $1"; return; }
+    perl -e '
+        my ($file) = @ARGV;
+        local $/;
+        my $head = <STDIN>;
+        my ($value) = $head =~ /^\s*MACOSX_DEPLOYMENT_TARGET\s*=\s*([^\r\n]+)/m or exit 0;
+        $value =~ s/\s+$//;
+        open my $in, "<", $file or die "$file: $!\n";
+        my $text = <$in>;
+        close $in;
+        my $restored = $text;
+        $restored =~ s/^(\s*MACOSX_DEPLOYMENT_TARGET\s*=\s*)12\.0(\s*)$/${1}$value$2/mg;
+        exit 0 if $restored eq $text;
+        open my $out, ">", $file or die "$file: $!\n";
+        print $out $restored;
+        close $out;
+    ' "$2" <<< "$head" || fail "restore by hand: $1"
+}
+
 relax_telegram_core_warnings() {
     perl -0pi -e '
-        s/swiftSettings: \[\.unsafeFlags\(\["-warnings-as-errors"\]\)\]/swiftSettings: [\n                .unsafeFlags([\n                    "-warnings-as-errors",\n                    "-Wwarning", "ImplicitStrongCapture"\n                ])\n            ]/
+        s/\.unsafeFlags\(\["-warnings-as-errors"\]\)/.unsafeFlags([\n                    "-warnings-as-errors",\n                    "-Wwarning", "ImplicitStrongCapture"\n                ])/
             unless /ImplicitStrongCapture/;
     ' "$2"
     if ! grep -q ImplicitStrongCapture "$2"; then
@@ -111,7 +143,7 @@ relax_telegram_core_warnings() {
 
 restore_telegram_core_warnings() {
     perl -0pi -e '
-        s/swiftSettings: \[\s*\.unsafeFlags\(\[\s*"-warnings-as-errors",\s*"-Wwarning",\s*"ImplicitStrongCapture"\s*\]\)\s*\]/swiftSettings: [.unsafeFlags(["-warnings-as-errors"])]/;
+        s/\.unsafeFlags\(\[\s*"-warnings-as-errors",\s*"-Wwarning",\s*"ImplicitStrongCapture"\s*\]\)/.unsafeFlags(["-warnings-as-errors"])/;
     ' "$2"
     if grep -q ImplicitStrongCapture "$2"; then
         fail "unexpected layout, restore by hand: $1"
@@ -133,7 +165,7 @@ restore_shader_resources() {
         my ($file) = @ARGV;
         local $/;
         my $head = <STDIN>;
-        my ($anchor, $resources) = $head =~ /(path:\s*"[^"]*")$ENV{SHADER_RESOURCES}/ or exit 0;
+        my ($anchor, $resources) = $head =~ /(path:\s*"[^"]*"(?:,\s*exclude:\s*\[[^\]]*\])?)$ENV{SHADER_RESOURCES}/ or exit 0;
         open my $in, "<", $file or die "$file: $!\n";
         my $text = <$in>;
         close $in;
@@ -149,6 +181,9 @@ apply() {
     for path in "${PROJECTS[@]}"; do
         update raise_deployment_target "$path"
     done
+    for path in "${XCCONFIGS[@]}"; do
+        update raise_xcconfig_deployment_target "$path"
+    done
     update relax_telegram_core_warnings "$TELEGRAM_CORE_MANIFEST"
     for path in "${SHADER_MANIFESTS[@]}"; do
         update remove_shader_resources "$path"
@@ -162,6 +197,9 @@ revert() {
     local path
     for path in "${PROJECTS[@]}"; do
         update restore_deployment_target "$path"
+    done
+    for path in "${XCCONFIGS[@]}"; do
+        update restore_xcconfig_deployment_target "$path"
     done
     update restore_telegram_core_warnings "$TELEGRAM_CORE_MANIFEST"
     for path in "${SHADER_MANIFESTS[@]}"; do

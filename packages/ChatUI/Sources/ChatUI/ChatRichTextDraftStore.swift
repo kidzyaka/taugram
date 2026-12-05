@@ -6,6 +6,8 @@ struct ChatRichTextDraftKey: Hashable {
     let threadId: Int64?
     let isWelcome: Bool
     var isCustomEditor: Bool = false
+    var isWithoutHistory: Bool = false
+    var assistantConversation: Int32?
 }
 
 final class ChatRichTextDraftRevision {

@@ -12,32 +12,41 @@ import TelegramUtils
 import TelegramMedia
 import TelegramMediaUtils
 import ObjcUtils
-import TGVideoCameraMovie
 import AVFoundation
-import GZIP
 
 private let videoCameraRetainedBufferCount:Int = 16;
 
 private let roundVideoPlaneFrameCount = 27
 
-private func roundVideoDecoration() -> (watermark: CGImage, planeFrames: CGImage)? {
+private let roundVideoDecorationQueue = Queue(name: "org.telegram.InstantVideoDecoration", qos: .userInitiated)
+
+private let roundVideoDecorationBudget: TimeInterval = 1.5
+
+private func roundVideoDecoration(deadline: CFAbsoluteTime) -> (watermark: CGImage, planeFrames: CGImage)? {
     guard let watermark = NSImage(named: "RoundVideoCorner")?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
         return nil
     }
-    guard let data = NSDataAsset(name: "PlaneLogoPlain")?.data, let unzipped = TGGUnzipData(data, 5 * 1024 * 1024), let json = String(data: unzipped, encoding: .utf8), let animation = LottieRenderHooks.shared.makeRenderer(json) else {
+    guard let data = NSDataAsset(name: "PlaneLogoPlain")?.data, let animation = LottieRenderHooks.shared.makeRendererFromData(data, nil, 5 * 1024 * 1024) else {
         return nil
     }
     let frameSize = 68
     let bytesPerRow = frameSize * 4
     let frameByteCount = bytesPerRow * frameSize
     var bytes = Data(count: frameByteCount * roundVideoPlaneFrameCount)
-    bytes.withUnsafeMutableBytes { buffer in
+    let rendered = bytes.withUnsafeMutableBytes { buffer -> Bool in
         guard let base = buffer.baseAddress?.assumingMemoryBound(to: UInt8.self) else {
-            return
+            return false
         }
         for index in 0 ..< roundVideoPlaneFrameCount {
-            animation.renderFrame(with: Int32(index * 2), into: base.advanced(by: index * frameByteCount), width: Int32(frameSize), height: Int32(frameSize), bytesPerRow: Int32(bytesPerRow))
+            let remaining = deadline - CFAbsoluteTimeGetCurrent()
+            guard remaining > 0, animation.renderFrameWaiting(with: Int32(index * 2), into: base.advanced(by: index * frameByteCount), width: Int32(frameSize), height: Int32(frameSize), bytesPerRow: Int32(bytesPerRow), timeout: remaining) else {
+                return false
+            }
         }
+        return true
+    }
+    guard rendered else {
+        return nil
     }
     let bitmapInfo = CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue)
     guard let provider = CGDataProvider(data: bytes as CFData), let planeFrames = CGImage(width: frameSize, height: frameSize * roundVideoPlaneFrameCount, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: bytesPerRow, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: bitmapInfo, provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else {
@@ -46,21 +55,36 @@ private func roundVideoDecoration() -> (watermark: CGImage, planeFrames: CGImage
     return (watermark, planeFrames)
 }
 
-public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, TGVideoCameraMovieRecorderDelegate, AVCaptureAudioDataOutputSampleBufferDelegate  {
+public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, VideoCameraMovieRecorderDelegate, AVCaptureAudioDataOutputSampleBufferDelegate  {
     
     
-    public func movieRecorderDidFinishPreparing(_ recorder: TGVideoCameraMovieRecorder!) {
-        
+    public func movieRecorderDidFinishPreparing(_ recorder: any VideoCameraMovieRecorder) {
+        VideoRecorderPipeline.queue.async {
+            guard recorder === self.recorder else { return }
+            self.recorderPreparing = false
+            if self.finishAfterPrepare {
+                self.finishAfterPrepare = false
+                self.recorder?.finishRecording()
+            }
+        }
     }
     
-    public func movieRecorder(_ recorder: TGVideoCameraMovieRecorder!, didFailWithError error: Error!) {
+    public func movieRecorder(_ recorder: any VideoCameraMovieRecorder, didFailWithError error: Error?) {
+        guard recorder === self.recorder, !isDiscarded else { return }
+        recorderPreparing = false
+        finishAfterPrepare = false
+        finishPending = false
         status = .failed
     }
     
-    public func movieRecorderDidFinishRecording(_ recorder: TGVideoCameraMovieRecorder!) {
+    public func movieRecorderDidFinishRecording(_ recorder: any VideoCameraMovieRecorder) {
         VideoRecorderPipeline.queue.async {
-            self.segments.append(self.currentURL)
-            self.completedDuration += self.lastSegmentDuration
+            guard recorder === self.recorder, self.finishPending, !self.isDiscarded else { return }
+            self.finishPending = false
+            if let duration = recordingVideoDuration(AVURLAsset(url: self.currentURL)) {
+                self.segments.append(self.currentURL)
+                self.completedDuration += duration
+            }
             self.lastSegmentDuration = 0
             
             switch self.status {
@@ -72,6 +96,12 @@ public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBuf
                         return
                     }
                     self.status = .paused(info: ChatRecordingPreviewData(path: path, duration: duration, waveform: nil, thumb: self.thumbnail))
+                }
+            case .stoppingRecording:
+                if self.completedDuration >= 0.5 {
+                    self.finishWithComposedResult()
+                } else {
+                    self.dispose()
                 }
             default:
                 self.finishWithComposedResult()
@@ -119,10 +149,11 @@ public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBuf
         } |> distinctUntilChanged
     }
     
-    private let renderer:TGVideoCameraGLRenderer = TGVideoCameraGLRenderer()
+    private let renderer: (any VideoCameraGLRenderer)?
+    private let decoration: Atomic<(watermark: CGImage, planeFrames: CGImage)?> = Atomic(value: nil)
     private var renderingEnabled: Bool = false
 
-    private var recorder: TGVideoCameraMovieRecorder!
+    private var recorder: (any VideoCameraMovieRecorder)?
     
     
     private let path: String
@@ -137,15 +168,17 @@ public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBuf
     private var completedDuration: Double = 0
     private var lastSegmentDuration: Double = 0
     private var isPaused: Bool = false
+    private var recorderPreparing: Bool = false
+    private var finishAfterPrepare: Bool = false
+    private var finishPending: Bool = false
     private let composeDisposable = MetaDisposable()
     
     private var currentSegmentDuration: Double {
-        let duration = recorder.videoDuration()
+        let duration = recorder?.videoDuration() ?? 0
         return duration.isNaN ? 0 : duration
     }
     
     private var resultDuration: Int = 0
-    private var startTimeInterval: TimeInterval = 0
     private var decorationStartTime: CMTime?
 
     private static let queue: Queue = Queue(name: "org.telegram.InstantVideoQueue")
@@ -163,14 +196,19 @@ public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBuf
         self.currentURL = url
         self.liveUploading = liveUploading
         self.config = config
+        self.renderer = MediaRecorderHooks.shared.makeVideoCameraGLRenderer?()
         super.init()
         
-        recorder = TGVideoCameraMovieRecorder(url: url, delegate: self, callbackQueue: VideoRecorderPipeline.queue.queue)
+        recorder = MediaRecorderHooks.shared.makeVideoCameraMovieRecorder?(url, self, VideoRecorderPipeline.queue.queue)
         
-        renderer.orientation = .portrait
-        renderer.mirror = true
-        if let decoration = roundVideoDecoration() {
-            renderer.setDecorationWatermark(decoration.watermark, planeFrames: decoration.planeFrames, planeFrameCount: roundVideoPlaneFrameCount)
+        renderer?.orientation = .portrait
+        renderer?.mirror = true
+        let decoration = self.decoration
+        let deadline = CFAbsoluteTimeGetCurrent() + roundVideoDecorationBudget
+        roundVideoDecorationQueue.async {
+            if CFAbsoluteTimeGetCurrent() < deadline, let value = roundVideoDecoration(deadline: deadline) {
+                _ = decoration.swap(value)
+            }
         }
         
         if session.canSetSessionPreset(.hd1280x720) {
@@ -287,8 +325,11 @@ public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBuf
     
     
     private func setupVideoPipelineWithInputFormatDescription(_ inputFormatDescription: CMFormatDescription) {
-        let prepared = renderer.prepareForInput(with: inputFormatDescription, outputRetainedBufferCountHint: videoCameraRetainedBufferCount)
-        self.outputVideoFormatDescription = renderer.outputFormatDescription
+        if let decoration = self.decoration.with({ $0 }) {
+            renderer?.setDecorationWatermark(decoration.watermark, planeFrames: decoration.planeFrames, planeFrameCount: roundVideoPlaneFrameCount)
+        }
+        let prepared = renderer?.prepareForInput(with: inputFormatDescription, outputRetainedBufferCountHint: videoCameraRetainedBufferCount) ?? false
+        self.outputVideoFormatDescription = renderer?.outputFormatDescription
         
         if !prepared || self.outputVideoFormatDescription == nil {
             self.pipelineSetupFailed = true
@@ -334,7 +375,7 @@ public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBuf
                 return
             }
             
-            recorder.appendAudioSampleBuffer(sampleBuffer)
+            recorder?.appendAudioSampleBuffer(sampleBuffer)
             
             if renderingEnabled {
                 lastSegmentDuration = currentSegmentDuration
@@ -356,9 +397,9 @@ public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBuf
             let decorationStartTime = self.decorationStartTime ?? timestamp
             self.decorationStartTime = decorationStartTime
             let decorationTime = CMTimeGetSeconds(CMTimeSubtract(timestamp, decorationStartTime))
-            renderer.decorationFrame = decorationTime.isFinite ? Int(max(0, decorationTime) * 30) : 0
+            renderer?.decorationFrame = decorationTime.isFinite ? Int(max(0, decorationTime) * 30) : 0
 
-            renderedPixelBuffer = renderer.copyRenderedPixelBuffer(sourcePixelBuffer).takeRetainedValue()
+            renderedPixelBuffer = renderer?.renderPixelBuffer(sourcePixelBuffer)
             
         }
         if let renderedPixelBuffer = renderedPixelBuffer {
@@ -389,36 +430,45 @@ public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBuf
 
         renderingEnabled = true
         status = .recording
-        startTimeInterval = Date().timeIntervalSince1970
 
         configureRecorderTracks()
     }
     
     private func configureRecorderTracks() {
-        let audioSettings = TGMediaVideoConversionPresetSettings.audioSettings(for: TGMediaVideoConversionPresetVideoMessage, bitrate: Int32(config.audioBitrate))
-        recorder.addAudioTrack(withSourceFormatDescription: outputAudioFormatDescription, settings: audioSettings)
-        let size: CGSize = TGMediaVideoConversionPresetSettings.maximumSize(for: TGMediaVideoConversionPresetVideoMessage)
-        let videoSettings = TGMediaVideoConversionPresetSettings.videoSettings(for: TGMediaVideoConversionPresetVideoMessage, dimensions: size, bitrate: Int32(config.videoBitrate))
-        recorder.addVideoTrack(withSourceFormatDescription: outputVideoFormatDescription, transform: CGAffineTransform.identity, settings: videoSettings)
+        let audioSettings = MediaRecorderHooks.shared.videoMessageAudioSettings?(Int32(config.audioBitrate))
+        recorder?.addAudioTrack(withSourceFormatDescription: outputAudioFormatDescription, settings: audioSettings)
+        let videoSettings = MediaRecorderHooks.shared.videoMessageVideoSettings?(Int32(config.videoBitrate))
+        recorder?.addVideoTrack(withSourceFormatDescription: outputVideoFormatDescription, transform: CGAffineTransform.identity, settings: videoSettings)
         
-        recorder.prepareToRecord()
+        recorderPreparing = true
+        finishAfterPrepare = false
+        recorder?.prepareToRecord()
     }
     
+    private func finishSegment() {
+        finishPending = true
+        if recorderPreparing {
+            finishAfterPrepare = true
+        } else {
+            recorder?.finishRecording()
+        }
+    }
+
     public func pause() {
         VideoRecorderPipeline.queue.async {
-            guard !self.isPaused, self.renderingEnabled else {
+            guard !self.isPaused, self.renderingEnabled, !(self.recorderPreparing && self.segments.isEmpty) else {
                 return
             }
             self.lastSegmentDuration = self.currentSegmentDuration
             self.isPaused = true
             self.renderingEnabled = false
-            self.recorder.finishRecording()
+            self.finishSegment()
         }
     }
     
     public func resume() {
         VideoRecorderPipeline.queue.async {
-            guard self.isPaused else {
+            guard self.isPaused, !self.finishPending else {
                 return
             }
             self.clearComposedURL()
@@ -428,7 +478,7 @@ public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBuf
             self.derivedFiles.append(next)
             let nextURL = URL(fileURLWithPath: next)
             self.currentURL = nextURL
-            self.recorder = TGVideoCameraMovieRecorder(url: nextURL, delegate: self, callbackQueue: VideoRecorderPipeline.queue.queue)
+            self.recorder = MediaRecorderHooks.shared.makeVideoCameraMovieRecorder?(nextURL, self, VideoRecorderPipeline.queue.queue)
             self.configureRecorderTracks()
             
             self.isPaused = false
@@ -607,12 +657,18 @@ public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBuf
     
     public func stop() {
         VideoRecorderPipeline.queue.async {
-            if case .finishRecording = self.status {
+            switch self.status {
+            case .stoppingRecording, .finishRecording, .stopped, .failed:
                 return
+            default:
+                break
             }
             self.status = .stoppingRecording
             self.videoOutput.setSampleBufferDelegate(nil, queue: nil)
             self.audioOutput.setSampleBufferDelegate(nil, queue: nil)
+            if self.finishPending {
+                return
+            }
             if self.isPaused {
                 if self.completedDuration >= 0.5 {
                     self.finishWithComposedResult()
@@ -624,7 +680,7 @@ public class VideoRecorderPipeline : NSObject, AVCaptureVideoDataOutputSampleBuf
             
             self.lastSegmentDuration = self.currentSegmentDuration
             if self.completedDuration + self.lastSegmentDuration >= 0.5 {
-                self.recorder.finishRecording()
+                self.finishSegment()
             } else {
                 self.dispose()
             }
