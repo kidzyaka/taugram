@@ -1,5 +1,6 @@
 import Cocoa
-import TGUIKit
+import IdentifiedEquatable
+import LoomNative
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -35,12 +36,10 @@ private func concatAttributes(_ attributes: [ChatTextInputAttribute]) -> [ChatTe
     return mergedAttributes
 }
 
-private let markdownRegexFormat = "(^|\\s|\\n)(````?)([\\s\\S]+?)(````?)([\\s\\n\\.,:?!;]|$)|(^|\\s)(`|\\*\\*|__|~~|\\|\\|)([^\\n]+?)\\7([\\s\\.,:?!;]|$)"
-private let markdownRegex = try? NSRegularExpression(pattern: markdownRegexFormat, options: [.caseInsensitive, .anchorsMatchLines])
 
 
 
-public enum ChatTextInputAttribute : Equatable, Comparable, Codable {
+public enum ChatTextInputAttribute : Equatable, ValueComparable, Codable {
     case bold(Range<Int>)
     case strikethrough(Range<Int>)
     case spoiler(Range<Int>)
@@ -125,7 +124,8 @@ public enum ChatTextInputAttribute : Equatable, Comparable, Codable {
         }
     }
 
-    public static func <(lhs: ChatTextInputAttribute, rhs: ChatTextInputAttribute) -> Bool {
+    public func isValueLess(than rhs: ChatTextInputAttribute) -> Bool {
+        let lhs = self
         if lhs.weight != rhs.weight {
             return lhs.weight < rhs.weight
         }
@@ -239,7 +239,7 @@ public extension ChatTextInputAttribute {
         self = self.updateRange(newStart..<newEnd)
     }
 
-    var range:Range<Int> {
+    public var range:Range<Int> {
         switch self {
         case let .bold(range), let .italic(range), let .pre(range, _), let .code(range), let .strikethrough(range), let .spoiler(range), let .underline(range):
             return range
@@ -256,7 +256,7 @@ public extension ChatTextInputAttribute {
         }
     }
 
-    func updateRange(_ range: Range<Int>) -> ChatTextInputAttribute {
+    public func updateRange(_ range: Range<Int>) -> ChatTextInputAttribute {
         switch self {
         case .bold:
             return .bold(range)
@@ -371,8 +371,12 @@ public func chatTextAttributes(from attributedText: NSAttributedString) -> [Chat
     return parsedAttributes
 }
 
-public final class ChatTextInputState: Codable, Equatable {
-    public static func == (lhs: ChatTextInputState, rhs: ChatTextInputState) -> Bool {
+public final class ChatTextInputState: Codable, ValueEquatable {
+    public func isValueEqual(to rhs: ChatTextInputState) -> Bool {
+        let lhs = self
+        if lhs === rhs {
+            return true
+        }
         return lhs.selectionRange == rhs.selectionRange && lhs.attributes == rhs.attributes && lhs.inputText == rhs.inputText
     }
 
@@ -645,6 +649,8 @@ public final class ChatTextInputState: Codable, Equatable {
     }
 
 
+    public static let markdownParsingLimit = 16_384
+
     public func subInputState(from range: NSRange) -> ChatTextInputState {
 //        let subText = convertMarkdownToAttributes(attributedString().attributedSubstring(from: range)).trimmed
 //        let attributes = chatTextAttributes(from: subText)
@@ -664,18 +670,24 @@ public final class ChatTextInputState: Codable, Equatable {
         }
 
 
-        var raw:String = subText.string
+        let source = subText.string as NSString
         var appliedText = subText.string
         var attributes:[ChatTextInputAttribute] = []
 
         var offsetRanges:[NSRange] = []
         var enclosedCodeAttributes: Set<Int> = []
-        if let regex = markdownRegex {
+        if source.length <= ChatTextInputState.markdownParsingLimit {
+            let scanner = ComposerMarkdownScanner(source)
 
             var skipIndexes:Set<Int> = Set()
             if !localAttributes.isEmpty {
                 var index: Int = 0
-                let matches = regex.matches(in: subText.string, range: NSMakeRange(0, subText.string.length))
+                var matches: [ComposerMarkdownMatch] = []
+                var matchCursor = 0
+                while let match = scanner.firstMatch(anchorStart: 0, from: matchCursor) {
+                    matches.append(match)
+                    matchCursor = NSMaxRange(match.range)
+                }
                 for match in matches {
                     var enclosed: Set<Int> = []
                     for (attributeIndex, attr) in localAttributes.enumerated() {
@@ -702,22 +714,23 @@ public final class ChatTextInputState: Codable, Equatable {
             var rawOffset:Int = 0
             var newText:[String] = []
             var index: Int = 0
-            while let match = regex.firstMatch(in: raw, range: NSMakeRange(0, raw.length)) {
+            var cursor = 0
+            while let match = scanner.firstMatch(anchorStart: cursor, from: cursor) {
+
+                let relativeLocation = match.range.location - cursor
+
+                let matchIndex = rawOffset + relativeLocation
 
 
 
-                let matchIndex = rawOffset + match.range.location
-
-
-
-                newText.append(raw.nsstring.substring(with: NSMakeRange(0, match.range.location)))
+                newText.append(source.substring(with: NSMakeRange(cursor, relativeLocation)))
 
                 var pre = match.range(at: 3)
 
 
                 if pre.location != NSNotFound {
                     if !skipIndexes.contains(index) {
-                        var text = raw.nsstring.substring(with: pre)
+                        var text = source.substring(with: pre)
 
                         var language: String = ""
                         let newLineRange = text.nsstring.range(of: "\n")
@@ -733,26 +746,26 @@ public final class ChatTextInputState: Codable, Equatable {
                         }
 
                         rawOffset -= match.range(at: 2).length + match.range(at: 4).length
-                        newText.append(raw.nsstring.substring(with: match.range(at: 1)) + text + raw.nsstring.substring(with: match.range(at: 5)))
+                        newText.append(source.substring(with: match.range(at: 1)) + text + source.substring(with: match.range(at: 5)))
                         attributes.append(.pre(matchIndex + match.range(at: 1).length ..< matchIndex + match.range(at: 1).length + text.length, language))
                         offsetRanges.append(NSMakeRange(matchIndex + match.range(at: 1).length, 3))
                         offsetRanges.append(NSMakeRange(matchIndex + match.range(at: 1).length + text.length + 3, 3))
                     } else {
-                        let text = raw.nsstring.substring(with: pre)
-                        let entity = raw.nsstring.substring(with: match.range(at: 2))
-                        newText.append(raw.nsstring.substring(with: match.range(at: 1)) + entity + text + entity + raw.nsstring.substring(with: match.range(at: 5)))
+                        let text = source.substring(with: pre)
+                        let entity = source.substring(with: match.range(at: 2))
+                        newText.append(source.substring(with: match.range(at: 1)) + entity + text + entity + source.substring(with: match.range(at: 5)))
                     }
                 }
 
                 pre = match.range(at: 8)
                 if pre.location != NSNotFound {
-                    let text = raw.nsstring.substring(with: pre)
+                    let text = source.substring(with: pre)
                     if !skipIndexes.contains(index) {
 
                         let left = match.range(at: 6)
 
-                        let entity = raw.nsstring.substring(with: match.range(at: 7))
-                        newText.append(raw.nsstring.substring(with: left) + text + raw.nsstring.substring(with: match.range(at: 9)))
+                        let entity = source.substring(with: match.range(at: 7))
+                        newText.append(source.substring(with: left) + text + source.substring(with: match.range(at: 9)))
 
 
                         switch entity {
@@ -775,17 +788,17 @@ public final class ChatTextInputState: Codable, Equatable {
 
                         rawOffset -= match.range(at: 7).length * 2
                     } else {
-                        let entity = raw.nsstring.substring(with: match.range(at: 7))
-                        newText.append(raw.nsstring.substring(with: match.range(at: 6)) + entity + text + entity + raw.nsstring.substring(with: match.range(at: 9)))
+                        let entity = source.substring(with: match.range(at: 7))
+                        newText.append(source.substring(with: match.range(at: 6)) + entity + text + entity + source.substring(with: match.range(at: 9)))
                     }
                 }
-                raw = raw.nsstring.substring(from: match.range.location + match.range(at: 0).length)
-                rawOffset += match.range.location + match.range(at: 0).length
+                cursor = NSMaxRange(match.range)
+                rawOffset += relativeLocation + match.range(at: 0).length
 
                 index += 1
             }
 
-            newText.append(raw)
+            newText.append(source.substring(from: cursor))
             appliedText = newText.joined()
         }
 
@@ -963,11 +976,12 @@ public final class ChatTextInputState: Codable, Equatable {
 
 
 
-extension Updated_ChatTextInputState : Equatable {
+extension Updated_ChatTextInputState : ValueEquatable {
     public func textInputState() -> ChatTextInputState {
         return .init(attributedText: self.inputText, selectionRange: self.selectionRange)
     }
-    public static func ==(lhs: Updated_ChatTextInputState, rhs: Updated_ChatTextInputState) -> Bool {
+    public func isValueEqual(to rhs: Updated_ChatTextInputState) -> Bool {
+        let lhs = self
         if lhs.inputText.string != rhs.inputText.string {
             return false
         }

@@ -1,0 +1,137 @@
+meta backKeyPassThrough = true
+meta swipeBackUsesDistanceThreshold = true
+title "Tau.ThemeEditor.Title"
+
+import taugram
+import ui
+
+state data = [
+    "ready": false,
+    "preview": "",
+    "bubbled": false,
+    "backdrop": "",
+    "bubbleRadius": 16,
+    "oledMode": false,
+    "paletteName": "",
+    "parentName": "",
+    "editing": "",
+    "gradient": [],
+    "groups": []
+] from taugram.colorEditor()
+
+func radiusOption(value) = [
+    "title": value == 16 ? l10n("Tau.ThemeEditor.BubbleCornersDefault", 16) : str(value),
+    "id": str(value),
+    "icon": value == data.bubbleRadius ? "menu_check_selected" : ""
+]
+
+func radiusMenuItems() = [
+    radiusOption(0),
+    radiusOption(4),
+    radiusOption(8),
+    radiusOption(12),
+    radiusOption(16),
+    radiusOption(20),
+    radiusOption(24)
+]
+
+func groupTitle(id) = id == "general" ? l10n("Tau.ThemeEditor.Group.General")
+    : id == "incoming" ? l10n("Tau.ThemeEditor.Group.Incoming")
+    : id == "outgoing" ? l10n("Tau.ThemeEditor.Group.Outgoing")
+    : id == "chat" ? l10n("Tau.ThemeEditor.Group.Chat")
+    : l10n("Tau.ThemeEditor.Group.Other")
+
+on select(id) {
+    if id == "bubbleRadius" { ui.menu("pickRadius", radiusMenuItems()) }
+}
+on menu(id) {
+    if id == "bubbleRadius" { ui.menu("pickRadius", radiusMenuItems()) }
+}
+on pickRadius(value) {
+    let parsed = parseInt(value)
+    if parsed != nil { taugram.colorRadius(parsed ?? data.bubbleRadius) }
+}
+
+SettingsScreen {
+    if data.ready {
+        SectionGap()
+        Card(trailing: 0) {
+            ZStack(alignment: .topLeading) {
+                if data.bubbled { Wallpaper(phase: 0) } else { Rect().background(data.backdrop != "" ? data.backdrop : "card") }
+                Media("taugram:preview:" + data.preview).fillWidth()
+            }.frame(minHeight: 160).fillWidth()
+        }
+        SectionGap()
+        Card {
+            SelectorRow(title: l10n("Tau.ThemeEditor.BubbleCorners"), value: str(data.bubbleRadius), id: "bubbleRadius")
+        }
+        Footer(text: l10n("Tau.ThemeEditor.BubbleCornersFooter"))
+        if data.oledMode {
+            SectionGap()
+            Header(text: l10n("Tau.ThemeEditor.OLEDNotice"))
+        }
+        SectionGap()
+        Card {
+            Row(id: "export") {
+                RowTitle(text: l10n("Tau.ThemeEditor.Export"), color: "accent")
+                Spacer()
+            }.onTap { taugram.colorAction("export") }
+            RowSeparator()
+            Row(id: "import") {
+                RowTitle(text: l10n("Tau.ThemeEditor.Import"), color: "accent")
+                Spacer()
+            }.onTap { taugram.colorAction("import") }
+            RowSeparator()
+            Row(id: "reset") {
+                RowTitle(text: l10n("Tau.ThemeEditor.Reset", data.parentName), color: "red")
+                Spacer()
+            }.onTap { taugram.colorAction("reset") }
+        }
+        Footer(text: l10n("Tau.ThemeEditor.PaletteFooter", data.paletteName))
+        if count(data.gradient) > 0 {
+            SectionGap()
+            Header(text: l10n("Tau.ThemeEditor.GradientHeader"))
+            Card {
+                for item, i in data.gradient key item.key {
+                    if i > 0 { RowSeparator() }
+                    Row(id: item.key) {
+                        Rect().frame(width: 22, height: 22).background(item.color).border("grayIcon@0.4", 1).cornerRadius(6).margin(trailing: 10)
+                        RowTitle(text: l10n("Tau.ThemeEditor.GradientPoint", i + 1), color: data.editing == item.key ? "accent" : "text")
+                        Spacer()
+                        RowValue(text: item.value)
+                    }.onTap { taugram.colorEdit(item.key) }
+                }
+                if count(data.gradient) < 4 {
+                    RowSeparator()
+                    Row(id: "addPoint") {
+                        RowTitle(text: l10n("Tau.ThemeEditor.AddPoint"), color: "accent")
+                        Spacer()
+                    }.onTap { taugram.colorAction("addPoint") }
+                }
+                if count(data.gradient) > 1 {
+                    RowSeparator()
+                    Row(id: "removePoint") {
+                        RowTitle(text: l10n("Tau.ThemeEditor.RemoveLastPoint"), color: "red")
+                        Spacer()
+                    }.onTap { taugram.colorAction("removePoint") }
+                }
+            }
+            Footer(text: l10n("Tau.ThemeEditor.GradientFooter"))
+        }
+        for group in data.groups key group.id {
+            SectionGap()
+            Header(text: groupTitle(group.id))
+            Card {
+                for item, i in group.keys key item.key {
+                    if i > 0 { RowSeparator() }
+                    Row(id: item.key) {
+                        Rect().frame(width: 22, height: 22).background(item.color).border("grayIcon@0.4", 1).cornerRadius(6).margin(trailing: 10)
+                        RowTitle(text: item.key, color: data.editing == item.key ? "accent" : "text")
+                        Spacer()
+                        RowValue(text: item.value)
+                    }.onTap { taugram.colorEdit(item.key) }
+                }
+            }
+        }
+    }
+}

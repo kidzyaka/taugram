@@ -1,8 +1,8 @@
 import Foundation
 import WalletContext
+import WalletEngineFFI
 import TelegramTheme
 import TelegramContext
-import GeneralRows
 import Localization
 
 @available(macOS 10.15, *)
@@ -10,28 +10,25 @@ public struct WalletTransferPresentation {
     public struct SigningField: Equatable {
         public let name: String
         public let value: String
+        let depth: Int
+
+        init(name: String, value: String, depth: Int = 0) {
+            self.name = name
+            self.value = value
+            self.depth = depth
+        }
     }
 
     public enum SigningContent: Equatable {
         case text(String)
         case binary
+        case cell([SigningField])
         case message([[SigningField]])
-
-        public var explanation: String? {
-            switch self {
-            case .text:
-                return strings().walletTransferPresentationSignTextExplanation
-            case .binary:
-                return nil
-            case .message:
-                return strings().walletTransferPresentationSignMessageExplanation
-            }
-        }
     }
 
     public struct PreviewItem {
         public enum Kind: Equatable { case transfer, callContract, deployContract, excess, unknown }
-        public enum Direction: Equatable { case incoming, outgoing }
+        public enum Direction: String, Equatable { case incoming, outgoing }
 
         public let id: String
         public let kind: Kind
@@ -67,8 +64,17 @@ public struct WalletTransferPresentation {
             switch signData.payload {
             case let .text(text):
                 return .text(text)
-            case .binary, .cell:
+            case .binary:
                 return .binary
+            case let .cell(schema, boc):
+                guard case let .decoded(fields) = decodeTonConnectSignDataCell(
+                    schema: schema,
+                    cell: boc,
+                    testnet: signData.network == "-3"
+                ), !fields.isEmpty else {
+                    return .binary
+                }
+                return .cell(fields.map { SigningField(name: $0.name, value: $0.value, depth: Int($0.depth)) })
             }
         case .signMessage:
             var groups: [[SigningField]] = []
@@ -128,7 +134,7 @@ public struct WalletTransferPresentation {
     public var recipientTitle: String? {
         guard self.request.messages.count > 1 else { return nil }
         let recipients = Set(self.request.messages.map { WalletContext.transferAddress(from: $0.destination) ?? $0.destination })
-        return recipients.count == 1 ? nil : strings().walletTransferPresentationRecipientsOther(recipients.count)
+        return recipients.count == 1 ? nil : L.wallet.transferPresentationRecipients(recipients.count)
     }
 
     public var previewItems: [PreviewItem] {
@@ -177,38 +183,23 @@ public struct WalletTransferPresentation {
         }
     }
 
-    public var submissionText: String? {
-        guard self.request.method == .signMessage else { return nil }
-        if let validUntil = self.request.validUntil {
-            let dateFormatter = DateFormatter()
-            dateFormatter.locale = appAppearance.locale
-            dateFormatter.dateStyle = .medium
-            dateFormatter.timeStyle = .short
-            let date = dateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(validUntil)))
-            return strings().walletTransferPresentationSubmitUntil(date)
-        }
-        return strings().walletTransferPresentationWillSubmit
+    var submissionDate: String? {
+        guard request.method == .signMessage, let validUntil = request.validUntil else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = appAppearance.locale
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(validUntil)))
     }
 
-    public var feeText: String {
-        guard let fee = self.request.feeNanograms else {
-            return ""
+    var fiatFee: String? {
+        guard let fee = request.feeNanograms.flatMap(Int64.init), let fiatRate = walletState?.fiat.selectedRate else { return nil }
+        let currency = walletState?.fiat.selectedCurrency ?? .usd
+        let value = Double(fee) / 1_000_000_000.0 * fiatRate.unitsPerGram
+        if value > 0.0, value < 0.01 {
+            return "<\(currency.symbol)0\(walletDecimalSeparator)01"
         }
-        let formattedFee = formatTonConnectNanograms(fee)
-        let prefix = strings().walletTransferPresentationFee
-        if let feeValue = Int64(fee), let fiatRate = self.walletState?.fiat.selectedRate {
-            let currency = self.walletState?.fiat.selectedCurrency ?? .usd
-            let fiatValue = Double(feeValue) / 1_000_000_000.0 * fiatRate.unitsPerGram
-            let fiatFee: String
-            if fiatValue > 0.0, fiatValue < 0.01 {
-                fiatFee = "<\(currency.symbol)0\(walletDecimalSeparator)01"
-            } else {
-                fiatFee = formatTonFiatValue(feeValue, rate: fiatRate.unitsPerGram, currencySymbol: currency.symbol, maxDecimalPositions: 2)
-            }
-            return "\(prefix): \(formattedFee) (\(fiatFee))."
-        } else {
-            return "\(prefix): \(formattedFee)."
-        }
+        return formatTonFiatValue(fee, rate: fiatRate.unitsPerGram, currencySymbol: currency.symbol, maxDecimalPositions: 2)
     }
 
     @available(macOS 10.15, *)
@@ -225,8 +216,8 @@ private func normalizedTonConnectNanograms(_ value: String) -> String? {
 }
 
 public func formatTonConnectNanograms(_ value: String) -> String {
-    if value == "all" { return strings().walletTransferPresentationAllBalance }
-    guard let digits = normalizedTonConnectNanograms(value) else { return strings().walletTransferPresentationUnavailable }
+    if value == "all" { return L.wallet.transferPresentationAllBalance }
+    guard let digits = normalizedTonConnectNanograms(value) else { return L.wallet.transferPresentationUnavailable }
     if let value = Int64(digits) {
         return walletGramsUnitText(formatTonAmountText(value, maxDecimalPositions: 9))
     }

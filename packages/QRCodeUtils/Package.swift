@@ -9,17 +9,13 @@ let package = Package(
         .library(name: "QRCodeUtils", targets: ["QRCodeUtils"]),
     ],
     dependencies: [
-        .package(name: "SSignalKit", path: "../../submodules/telegram-ios/submodules/SSignalKit"),
-        .package(name: "TGUIKit", path: "../TGUIKit"),
-        .package(name: "TelegramMediaUtils", path: "../TelegramMediaUtils"),
+        .package(name: "SharedCore", path: "../SharedCore"),
     ],
     targets: [
         .target(
             name: "QRCodeUtils",
             dependencies: [
-                .product(name: "SwiftSignalKit", package: "SSignalKit", condition: nil),
-                .product(name: "TGUIKit", package: "TGUIKit", condition: nil),
-                .product(name: "TelegramMediaUtils", package: "TelegramMediaUtils", condition: nil),
+                .product(name: "SharedCore", package: "SharedCore"),
             ],
             path: "Sources/QRCodeUtils"),
     ]
