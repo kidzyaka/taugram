@@ -1,7 +1,8 @@
 import Foundation
 import Cocoa
+import IdentifiedEquatable
 
-public class PeerNameColors: Equatable {
+public class PeerNameColors: ValueEquatable {
     public enum Subject {
         case background
         case palette
@@ -117,7 +118,10 @@ public class PeerNameColors: Equatable {
     }
     
     
-    public static func == (lhs: PeerNameColors, rhs: PeerNameColors) -> Bool {
+    public func isValueEqual(to rhs: PeerNameColors) -> Bool {
+    
+    
+        let lhs = self
         if lhs.colors != rhs.colors {
             return false
         }
@@ -149,5 +153,40 @@ public class PeerNameColors: Equatable {
             return false
         }
         return true
+    }
+}
+
+public extension NSColor {
+    var accessibilityHueKey: String {
+        let rgb = usingColorSpace(.sRGB) ?? self
+        var hue: CGFloat = 0
+        var saturation: CGFloat = 0
+        var brightness: CGFloat = 0
+        var alpha: CGFloat = 0
+        rgb.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
+        if saturation < 0.15 {
+            if brightness < 0.25 {
+                return "VoiceOver.Color.Black"
+            }
+            return brightness > 0.85 ? "VoiceOver.Color.White" : "VoiceOver.Color.Gray"
+        }
+        switch hue * 360 {
+        case 15 ..< 42:
+            return "VoiceOver.Color.Orange"
+        case 42 ..< 70:
+            return "VoiceOver.Color.Yellow"
+        case 70 ..< 165:
+            return "VoiceOver.Color.Green"
+        case 165 ..< 195:
+            return "VoiceOver.Color.Cyan"
+        case 195 ..< 250:
+            return "VoiceOver.Color.Blue"
+        case 250 ..< 290:
+            return "VoiceOver.Color.Violet"
+        case 290 ..< 345:
+            return "VoiceOver.Color.Pink"
+        default:
+            return "VoiceOver.Color.Red"
+        }
     }
 }
