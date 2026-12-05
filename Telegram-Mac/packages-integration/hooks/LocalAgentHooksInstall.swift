@@ -74,7 +74,7 @@ func installLocalAgentHooks() {
     #if STABLE || APP_STORE
     DictatorInstaller.updatesSource = "dictator_release"
     #endif
-    LocalAgentClient.serverRequirement = "identifier \"org.telegram.agent-harness\" and anchor apple generic and certificate leaf[subject.OU] = \"6N38VWS5BX\""
+    LocalAgentClient.serverRequirement = LocalAgentClient.defaultServerRequirement()
     var hooks = LocalAgentHooks(
         folderPredicate: { filter in
             return chatListFilterPredicate(for: filter, communityCategories: [:])
@@ -2512,7 +2512,7 @@ func installAIAssistantHooks() {
         }
     }
     AIAssistantChats.notify = { context, conversation, title, body in
-        guard UNUserNotifications.current != nil, ApiEnvironment.legacyContainerURL?.path != nil else { return }
+        guard UNUserNotifications.current != nil, ApiEnvironment.containerURL?.path != nil else { return }
         let isLocked = appDelegate?.sharedApplicationContextValue?.notificationManager._lockedValue.isLocked ?? true
         let notification = NSUserNotification()
         notification.title = isLocked ? appName : title
