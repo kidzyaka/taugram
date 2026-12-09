@@ -34,6 +34,7 @@ public class ChatVoiceContentView: ChatAudioContentView {
     private var acceptDragging: Bool = false
     private var playAfterDragging: Bool = false
     private var transcribeAudio: TranscribeAudioTextView?
+    private var transcriptionPlaybackTime: TimeInterval?
 
     private var unreadView: View?
     private var badgeView: SingleTimeVoiceBadgeView?
@@ -46,23 +47,21 @@ public class ChatVoiceContentView: ChatAudioContentView {
         addSubview(waveformView)
     }
     
-    public required init?(coder: NSCoder) {
+    public required convenience init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
     public override func open() {
         if let parameters = parameters as? ChatMediaVoiceLayoutParameters, let context = context, let parent = parent  {
             if parent.autoclearTimeout != nil, parent.id.peerId.namespace != Namespaces.Peer.SecretChat {
-                SingleTimeMediaViewer.show(context: context, message: parent)
-            } else if let controller = ChatMediaUIHooks.shared.getAudioPlayer(context), controller.playOrPause(parent.id) {
+                self.reportMediaOpen()
+                showSingleTimeMedia(context: context, message: parent)
+            } else if parameters.toggleAudio(parent, resource: parameters.resource.id, context: context) {
                 
             } else {
-                let controller:APController
-                if parameters.isWebpage {
-                    controller = APSingleResourceController(context: context, wrapper: APSingleWrapper(resource: parameters.resource, name: strings().audioControllerVoiceMessage, performer: parent.author?.displayTitle, duration: parameters.duration, id: parent.chatStableId), streamable: false, volume: FastSettings.volumeRate)
-                } else {
-                    controller = APChatVoiceController(context: context, chatLocationInput: parameters.chatLocationInput(parent), mode: parameters.chatMode, index: MessageIndex(parent), volume: FastSettings.volumeRate)
-                }
+                guard let file = parameters.media as? TelegramMediaFile else { return }
+                let controller = parameters.audioController(for: parent, file: file, context: context)
+                self.reportMediaOpen()
                 parameters.showPlayer(controller)
                 controller.start()
             }
@@ -91,6 +90,7 @@ public class ChatVoiceContentView: ChatAudioContentView {
     
     public override func checkState(animated: Bool) {
         super.checkState(animated: animated)
+        transcriptionPlaybackTime = nil
    
         
         if  let parameters = parameters as? ChatMediaVoiceLayoutParameters {
@@ -98,6 +98,7 @@ public class ChatVoiceContentView: ChatAudioContentView {
                 if song.entry.isEqual(to: parent) {
                     switch song.state {
                     case let .playing(current, _, progress):
+                        transcriptionPlaybackTime = current
                         waveformView.set(foregroundColor: wForegroundColor, backgroundColor: wBackgroundColor)
                         let width = floorToScreenPixels(backingScaleFactor, parameters.waveformWidth * CGFloat(progress))
                         waveformView.updateForegroundClip(size: NSMakeSize(width, waveformView.frame.height), animated: animated && !acceptDragging)
@@ -137,7 +138,7 @@ public class ChatVoiceContentView: ChatAudioContentView {
             needsLayout = true
 
         }
-        
+        transcribeAudio?.updatePlaybackHighlight(at: transcriptionPlaybackTime)
     }
     
     public override func mouseDragged(with event: NSEvent) {
@@ -177,8 +178,8 @@ public class ChatVoiceContentView: ChatAudioContentView {
         acceptDragging = false
     }
     
-    public override func update(with media: Media, size: NSSize, context: any AccountContextProtocol, parent: Message?, table: TableView?, parameters: ChatMediaLayoutParameters?, animated: Bool = false, positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) {
-        super.update(with: media, size: size, context: context, parent: parent, table: table, parameters: parameters, animated: animated, positionFlags: positionFlags)
+    public override func update(with media: Media, size: NSSize, context: any AccountContextProtocol, parent: Message?, parameters: ChatMediaLayoutParameters?, animated: Bool = false, positionFlags: LayoutPositionFlags? = nil, approximateSynchronousValue: Bool = false) {
+        super.update(with: media, size: size, context: context, parent: parent, parameters: parameters, animated: animated, positionFlags: positionFlags)
         
         
         var updatedStatusSignal: Signal<MediaResourceStatus, NoError>
@@ -327,6 +328,9 @@ public class ChatVoiceContentView: ChatAudioContentView {
             }
             
             
+        } else if let view = transcribeControl {
+            transcribeControl = nil
+            performSubviewRemoval(view, animated: animated)
         }
         if let data = data, let size = data.size {
             let current: TranscribeAudioTextView
@@ -349,6 +353,7 @@ public class ChatVoiceContentView: ChatAudioContentView {
             transition.updateFrame(view: current, frame: NSMakeRect(0, 45, size.width, size.height))
             current.update(data: data, animated: animated)
             current.updateLayout(size: size, transition: transition)
+            current.updatePlaybackHighlight(at: transcriptionPlaybackTime)
         } else if let view = self.transcribeAudio {
             performSubviewRemoval(view, animated: animated)
             self.transcribeAudio = nil
