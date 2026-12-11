@@ -28,18 +28,225 @@ index e9de68764bbf339df382d758d31d901a40949fb6..89f1484d0ec80c346edde5ccf1afe76f
              return
          }
          if LocalAgentMessageHooks.shared.post(event, chat: chat, kind: kind, title: title, messages: messages) {
+diff --git a/Packages/LocalAgent/Sources/LocalAgent/Areas/NewsActions.swift b/Packages/LocalAgent/Sources/LocalAgent/Areas/NewsActions.swift
+index b7823be2eafc5333ec235da72fba1011181c6032..9b47e3c9db072cdfa61d60e9fc5d6eee2fccfc33 100644
+--- a/Packages/LocalAgent/Sources/LocalAgent/Areas/NewsActions.swift
++++ b/Packages/LocalAgent/Sources/LocalAgent/Areas/NewsActions.swift
+@@ -12,23 +12,37 @@ extension LocalAgentActionDispatcher {
+             }
+             let limit = LocalAgentActionDispatcher.int(params["limit"], default: 20, range: 1 ... 50)
+             let unreadOnly = params["unread_only"] as? Bool ?? false
++            guard !environment.newsHidden else {
++                return .failure(.failed(environment.newsHiddenText))
++            }
+             guard environment.newsServerAvailable else {
+                 return .failure(.failed(environment.newsUnavailableText))
+             }
+             return confirmIfNeeded(rule, request(L.newsActions.readYourNewsFeed)).flatMap { () -> Result<Any, LocalAgentActionError> in
++                guard !self.environment.newsHidden else {
++                    return .failure(.failed(self.environment.newsHiddenText))
++                }
++                guard self.environment.newsServerAvailable else {
++                    return .failure(.failed(self.environment.newsUnavailableText))
++                }
+                 guard let posts = self.environment.news(feed, limit: limit, unreadOnly: unreadOnly) else {
+                     return .failure(.failed(L.newsActions.serverNewsLoadFailed))
+                 }
+                 return .success(["feed": feed.rawValue, "posts": self.newsJSON(posts, permissions: permissions), "note": note])
+             }
+         case "search_news":
++            guard !environment.newsHidden else {
++                return .failure(.failed(environment.newsHiddenText))
++            }
+             guard let query = LocalAgentActionDispatcher.string(params["query"]) else {
+                 return .failure(.invalid("query is required"))
+             }
+             let limit = LocalAgentActionDispatcher.int(params["limit"], default: 20, range: 1 ... 50)
+-            let fromServer = environment.newsServerAvailable
+             return confirmIfNeeded(rule, request(L.newsActions.searchNewsFor(query))).flatMap { () -> Result<Any, LocalAgentActionError> in
+-                guard fromServer else {
++                guard !self.environment.newsHidden else {
++                    return .failure(.failed(self.environment.newsHiddenText))
++                }
++                guard self.environment.newsServerAvailable else {
+                     let found = self.environment.searchMessages(query, in: nil, limit: min(100, limit * 3)).filter { $0.chat.kind == .channel }.prefix(limit)
+                     return .success(["posts": self.newsJSON(Array(found), permissions: permissions), "source": "your_channels", "note": note + L.newsActions.searchFallbackNote])
+                 }
+diff --git a/Packages/LocalAgent/Sources/LocalAgent/Areas/NewsFeedbackActions.swift b/Packages/LocalAgent/Sources/LocalAgent/Areas/NewsFeedbackActions.swift
+index ee288b7b24ceef8046e5d2d3bd94b101cd8d7a00..3827d1fd1c6b30a1a9cd99f379e7bcf56f534c4c 100644
+--- a/Packages/LocalAgent/Sources/LocalAgent/Areas/NewsFeedbackActions.swift
++++ b/Packages/LocalAgent/Sources/LocalAgent/Areas/NewsFeedbackActions.swift
+@@ -50,6 +50,7 @@ public enum LocalAgentNewsAvailability {
+ 
+ public protocol LocalAgentNewsFeedbackEnvironment: AnyObject {
+     var newsAccess: LocalAgentNewsAccess { get }
++    var newsHidden: Bool { get }
+     func newsFeedback(_ chat: LocalAgentChat, messageId: Int32, like: Bool) -> String?
+     func newsInterests() -> [LocalAgentNewsInterest]?
+     func setNewsInterests(_ ids: [Int32]) -> String?
+@@ -60,6 +61,10 @@ public extension LocalAgentNewsFeedbackEnvironment {
+         return .available
+     }
+ 
++    var newsHidden: Bool {
++        return false
++    }
++
+     var newsServerAvailable: Bool {
+         return newsAccess == .available
+     }
+@@ -68,6 +73,11 @@ public extension LocalAgentNewsFeedbackEnvironment {
+         return LocalAgentNewsAvailability.text(newsAccess) ?? LocalAgentNewsAvailability.unavailable
+     }
+ 
++    var newsHiddenText: String {
++        //TODOLANG
++        return "News is hidden in Taugram settings. Use search_posts to search public channels."
++    }
++
+     func newsFeedback(_ chat: LocalAgentChat, messageId: Int32, like: Bool) -> String? {
+         return L.newsFeedbackActions.feedbackUnavailable
+     }
+@@ -85,6 +95,9 @@ extension LocalAgentActionDispatcher {
+     func performNewsFeedback(action: String, params: [String: Any], rule: LocalAgentRule, permissions: LocalAgentPermissions) -> Result<Any, LocalAgentActionError>? {
+         switch action {
+         case "news_feedback":
++            guard !environment.newsHidden else {
++                return .failure(.failed(environment.newsHiddenText))
++            }
+             guard environment.newsServerAvailable else {
+                 return .failure(.failed(environment.newsUnavailableText))
+             }
+@@ -99,6 +112,12 @@ extension LocalAgentActionDispatcher {
+                     return .failure(.invalid("News posts come from channels; “\(chat.title)” is not one"))
+                 }
+                 return self.confirmIfNeeded(rule, self.request(like ? L.newsFeedbackActions.showYouMorePostsLikeThisOne(chat.title) : L.newsFeedbackActions.showYouFewerPostsLikeThisOne(chat.title))).flatMap { () -> Result<Any, LocalAgentActionError> in
++                    guard !self.environment.newsHidden else {
++                        return .failure(.failed(self.environment.newsHiddenText))
++                    }
++                    guard self.environment.newsServerAvailable else {
++                        return .failure(.failed(self.environment.newsUnavailableText))
++                    }
+                     if let error = self.environment.newsFeedback(chat, messageId: messageId, like: like) {
+                         return .failure(.failed(error))
+                     }
+@@ -106,6 +125,9 @@ extension LocalAgentActionDispatcher {
+                 }
+             }
+         case "news_interests":
++            guard !environment.newsHidden else {
++                return .failure(.failed(environment.newsHiddenText))
++            }
+             guard environment.newsServerAvailable else {
+                 return .failure(.failed(environment.newsUnavailableText))
+             }
+@@ -114,7 +136,13 @@ extension LocalAgentActionDispatcher {
+             }
+             guard let raw = params["set"] else {
+                 return confirmIfNeeded(rule, request(L.newsFeedbackActions.seeYourNewsTopics)).flatMap { () -> Result<Any, LocalAgentActionError> in
+-                    .success(["topics": interests.map(\.json), "note": L.newsFeedbackActions.chooseTopicsNote])
++                    guard !self.environment.newsHidden else {
++                        return .failure(.failed(self.environment.newsHiddenText))
++                    }
++                    guard self.environment.newsServerAvailable else {
++                        return .failure(.failed(self.environment.newsUnavailableText))
++                    }
++                    return .success(["topics": interests.map(\.json), "note": L.newsFeedbackActions.chooseTopicsNote])
+                 }
+             }
+             let wanted = (raw as? [Any]) ?? [raw]
+@@ -133,6 +161,12 @@ extension LocalAgentActionDispatcher {
+                 return .success(["topics": titles, "changed": false])
+             }
+             return confirmIfNeeded(rule, LocalAgentConfirmation(title: L.newsFeedbackActions.changeNewsTopicsQuestion, text: titles.isEmpty ? L.newsFeedbackActions.clearTopicsConfirmation : L.newsFeedbackActions.setTopicsConfirmation(titles.joined(separator: ", ")), actionTitle: L.newsFeedbackActions.change)).flatMap { () -> Result<Any, LocalAgentActionError> in
++                guard !self.environment.newsHidden else {
++                    return .failure(.failed(self.environment.newsHiddenText))
++                }
++                guard self.environment.newsServerAvailable else {
++                    return .failure(.failed(self.environment.newsUnavailableText))
++                }
+                 if let error = self.environment.setNewsInterests(ids) {
+                     return .failure(.failed(error))
+                 }
+@@ -145,6 +179,10 @@ extension LocalAgentActionDispatcher {
+ }
+ 
+ extension TelegramAgentEnvironment {
++    var newsHidden: Bool {
++        return LocalAgentHooks.shared?.isNewsHidden?() == true
++    }
++
+     var newsAccess: LocalAgentNewsAccess {
+         return LocalAgentHooks.shared?.newsAccess?(context) ?? .unavailable
+     }
 diff --git a/Packages/LocalAgent/Sources/LocalAgent/LocalAgentActionService.swift b/Packages/LocalAgent/Sources/LocalAgent/LocalAgentActionService.swift
-index 01305ba5ab57a75b146ce03c787a29b1e6a159c6..9b120bbe3adf7820c91b695b927cc01693c33940 100644
+index 01305ba5ab57a75b146ce03c787a29b1e6a159c6..afe8474d367e91742250ca92fc324d686ab53b89 100644
 --- a/Packages/LocalAgent/Sources/LocalAgent/LocalAgentActionService.swift
 +++ b/Packages/LocalAgent/Sources/LocalAgent/LocalAgentActionService.swift
-@@ -224,6 +224,7 @@ public struct LocalAgentHooks {
+@@ -224,6 +224,8 @@ public struct LocalAgentHooks {
      public var newsAccess: ((any AccountContextProtocol) -> LocalAgentNewsAccess)?
      public var lockdownFileRule: ((TelegramMediaFile, LockdownMode.Scope) -> LockdownMode.Rule)?
      public var confirmLockdownFileAction: ((TelegramMediaFile, Window, LockdownMode.Scope, String, String, String, @escaping (Bool) -> Void) -> Void)?
 +    public var isHiddenChat: ((PeerId) -> Bool)?
++    public var isNewsHidden: (() -> Bool)?
  
      public init(folderPredicate: @escaping (ChatListFilter) -> ChatListFilterPredicate?) {
          self.folderPredicate = folderPredicate
+@@ -634,7 +636,7 @@ public final class LocalAgentActionService {
+     }
+ 
+     public static var actionSignatures: [String] {
+-        return LocalAgentCatalog.tools.filter { $0.rule != .deny }.map(\.signature)
++        return LocalAgentCatalog.visibleTools.filter { $0.rule != .deny }.map(\.signature)
+     }
+ 
+     public func screenContext() -> String? {
+@@ -982,7 +984,7 @@ public final class LocalAgentActionService {
+     }
+ 
+     private func reportToolsIfNeeded(client: LocalAgentClient) {
+-        let names = LocalAgentCatalog.tools.map { $0.name }.sorted()
++        let names = LocalAgentCatalog.visibleTools.map { $0.name }.sorted()
+         guard !names.isEmpty else {
+             return
+         }
+diff --git a/Packages/LocalAgent/Sources/LocalAgent/LocalAgentCatalog.swift b/Packages/LocalAgent/Sources/LocalAgent/LocalAgentCatalog.swift
+index c0c2856be5abc2b7ebe1b21f39c76c69eeb087e4..2c9c1132c0968062963a8c003fc1b4e33d75af1b 100644
+--- a/Packages/LocalAgent/Sources/LocalAgent/LocalAgentCatalog.swift
++++ b/Packages/LocalAgent/Sources/LocalAgent/LocalAgentCatalog.swift
+@@ -30,11 +30,23 @@ public enum LocalAgentCatalog {
+     static let recheckInterval: Double = 30
+ 
+     public static let assistantLoomTools: Set<String> = ["loom_docs", "loom_strings", "loom_list_screens", "loom_read_screen", "loom_read_components", "loom_check", "loom_render", "loom_write_screen", "loom_edit_screen", "loom_revert_screen", "loom_version", "loom_pending_changes", "loom_write_components", "loom_revert_components", "loom_current_screen", "loom_history", "loom_undo", "loom_redo", "loom_goto"]
++    private static let newsTools: Set<String> = ["news_feed", "search_news", "news_feedback", "news_interests"]
++
++    private static func visibleTools(_ tools: [LocalAgentTool]) -> [LocalAgentTool] {
++        guard LocalAgentHooks.shared?.isNewsHidden?() == true else {
++            return tools
++        }
++        return tools.filter { !newsTools.contains($0.name) }
++    }
+ 
+     public static var tools: [LocalAgentTool] {
+         return current().tools
+     }
+ 
++    public static var visibleTools: [LocalAgentTool] {
++        return visibleTools(current().tools)
++    }
++
+     public static var defaultRules: [String: LocalAgentRule] {
+         return current().rules
+     }
+@@ -109,7 +121,7 @@ public enum LocalAgentCatalog {
+             guard let name = tool["name"] as? String, let rule = (tool["rule"] as? String).flatMap(LocalAgentRule.init(rawValue:)) else {
+                 return nil
+             }
+-            if !newsFeedApiIsAvailable, ["news_feed", "search_news", "news_feedback", "news_interests"].contains(name) {
++            if !newsFeedApiIsAvailable, newsTools.contains(name) {
+                 return nil
+             }
+             if name.hasPrefix("loom_"), LocalAgentHooks.shared?.loomTool == nil || !assistantLoomTools.contains(name) {
 diff --git a/Packages/LocalAgent/Sources/LocalAgent/LocalAgentMessageHooks.swift b/Packages/LocalAgent/Sources/LocalAgent/LocalAgentMessageHooks.swift
 index 69d3897c8a2fd73ba63882c20beb4ef7706b6290..fe51ea0d12982f36a1e055b470ed77eda4e81157 100644
 --- a/Packages/LocalAgent/Sources/LocalAgent/LocalAgentMessageHooks.swift
