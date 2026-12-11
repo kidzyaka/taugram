@@ -1,0 +1,80 @@
+diff --git a/Packages/LocalAgent/Sources/LocalAgent/AIAssistantService.swift b/Packages/LocalAgent/Sources/LocalAgent/AIAssistantService.swift
+index e9de68764bbf339df382d758d31d901a40949fb6..89f1484d0ec80c346edde5ccf1afe76fde50da2d 100644
+--- a/Packages/LocalAgent/Sources/LocalAgent/AIAssistantService.swift
++++ b/Packages/LocalAgent/Sources/LocalAgent/AIAssistantService.swift
+@@ -1,4 +1,5 @@
+ import Foundation
++import Postbox
+ import SwiftSignalKit
+ import TelegramCore
+ import LockdownMode
+@@ -350,6 +351,9 @@ public final class AIAssistantService {
+     }
+ 
+     public func appHooks(_ event: LocalAgentAppHook.Event, chat: Int64, kind: String? = nil) -> [LocalAgentAppHook] {
++        guard LocalAgentHooks.shared?.isHiddenChat?(PeerId(chat)) != true else {
++            return []
++        }
+         guard LockdownMode.effectiveRule(for: .assistant) == .allow, let status = connectionValue.with({ $0 }).status, status.ready, status.paired, status.hooks > 0 else {
+             return []
+         }
+@@ -364,7 +368,8 @@ public final class AIAssistantService {
+     }
+ 
+     public func postAppHookEvent(_ event: LocalAgentAppHook.Event, chat: Int64, kind: String, title: String, messages: [[String: Any]]) {
+-        guard LockdownMode.effectiveRule(for: .assistant) == .allow else {
++        guard LockdownMode.effectiveRule(for: .assistant) == .allow,
++              LocalAgentHooks.shared?.isHiddenChat?(PeerId(chat)) != true else {
+             return
+         }
+         if LocalAgentMessageHooks.shared.post(event, chat: chat, kind: kind, title: title, messages: messages) {
+diff --git a/Packages/LocalAgent/Sources/LocalAgent/LocalAgentActionService.swift b/Packages/LocalAgent/Sources/LocalAgent/LocalAgentActionService.swift
+index 01305ba5ab57a75b146ce03c787a29b1e6a159c6..9b120bbe3adf7820c91b695b927cc01693c33940 100644
+--- a/Packages/LocalAgent/Sources/LocalAgent/LocalAgentActionService.swift
++++ b/Packages/LocalAgent/Sources/LocalAgent/LocalAgentActionService.swift
+@@ -224,6 +224,7 @@ public struct LocalAgentHooks {
+     public var newsAccess: ((any AccountContextProtocol) -> LocalAgentNewsAccess)?
+     public var lockdownFileRule: ((TelegramMediaFile, LockdownMode.Scope) -> LockdownMode.Rule)?
+     public var confirmLockdownFileAction: ((TelegramMediaFile, Window, LockdownMode.Scope, String, String, String, @escaping (Bool) -> Void) -> Void)?
++    public var isHiddenChat: ((PeerId) -> Bool)?
+ 
+     public init(folderPredicate: @escaping (ChatListFilter) -> ChatListFilterPredicate?) {
+         self.folderPredicate = folderPredicate
+diff --git a/Packages/LocalAgent/Sources/LocalAgent/LocalAgentMessageHooks.swift b/Packages/LocalAgent/Sources/LocalAgent/LocalAgentMessageHooks.swift
+index 69d3897c8a2fd73ba63882c20beb4ef7706b6290..fe51ea0d12982f36a1e055b470ed77eda4e81157 100644
+--- a/Packages/LocalAgent/Sources/LocalAgent/LocalAgentMessageHooks.swift
++++ b/Packages/LocalAgent/Sources/LocalAgent/LocalAgentMessageHooks.swift
+@@ -264,6 +264,9 @@ public final class LocalAgentMessageHooks {
+     }
+ 
+     public func post(_ event: LocalAgentAppHook.Event, chat: Int64, kind: String, title: String, messages: [[String: Any]]) -> Bool {
++        if LocalAgentHooks.shared?.isHiddenChat?(PeerId(chat)) == true {
++            return false
++        }
+         guard let store = currentStore() else {
+             return false
+         }
+@@ -385,6 +388,9 @@ public final class LocalAgentMessageHooks {
+     }
+ 
+     private func isHiddenChat(_ peerId: PeerId) -> Bool {
++        if LocalAgentHooks.shared?.isHiddenChat?(peerId) == true {
++            return true
++        }
+         guard let account = self.engine?.account else {
+             return false
+         }
+diff --git a/Packages/LocalAgent/Sources/LocalAgent/TelegramAgentEnvironment.swift b/Packages/LocalAgent/Sources/LocalAgent/TelegramAgentEnvironment.swift
+index 9ba9107e701f02e2ac0771bf243a798868234013..880d2543a35665efda8adfec6953fc25ad5298ac 100644
+--- a/Packages/LocalAgent/Sources/LocalAgent/TelegramAgentEnvironment.swift
++++ b/Packages/LocalAgent/Sources/LocalAgent/TelegramAgentEnvironment.swift
+@@ -379,6 +379,9 @@ final class TelegramAgentEnvironment: LocalAgentEnvironment {
+     static let savedAliases: Set<String> = ["me", "self", "saved", "saved messages", "@me"]
+ 
+     func agentCanSee(_ peerId: PeerId) -> Bool {
++        if LocalAgentHooks.shared?.isHiddenChat?(peerId) == true {
++            return false
++        }
+         return !HiddenChatsContext.context(for: context.account).current.hiddenPeerIds.contains(peerId)
+     }
+ 
