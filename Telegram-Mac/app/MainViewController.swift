@@ -22,6 +22,7 @@ import AlertsUI
 import LocalAnimations
 import TelegramTheme
 import TelegramUtils
+import TauSettings
 
 typealias AccountViewController = SettingsUI.AccountViewController<AccountContext>
 
@@ -320,7 +321,7 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
         }))
                 
         showsAIAssistantTab = AIAssistantService.shared.isAssistantTabVisible
-        let showsContactsSlot = showsAIAssistantTab || context.sharedContext.baseSettings.showContactsTab
+        let showsContactsSlot = showsAIAssistantTab || context.sharedContext.baseSettings.showContactsTab || TauSettings.shared.current.hideNews
         tabController.didChangeTabs = { [weak self] in
             self?.updateTabAccessibility()
         }
@@ -329,7 +330,9 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
             self.newsNavigationGeneration += 1
             return self.showNewsReader()
         }
-        tabSlots.install(showsNews: isNewsFeedEnabled(context: context), showsContactsSlot: showsContactsSlot)
+        let initialNews = isNewsFeedEnabled(context: context) && !TauSettings.shared.current.hideNews // Taugram
+        tabSlots.install(showsNews: initialNews, showsContactsSlot: showsContactsSlot)
+        news.updateFeedAccess(initialNews) // Taugram
         refreshPluginTabs()
         if let index = tabController.index(of: settings) {
             let control = tabController.control(for: index)
@@ -560,13 +563,14 @@ class MainViewController: TelegramGenericViewController<MainController_View> {
                 
         let settings = baseAppSettings(accountManager: context.sharedContext.accountManager)
         let assistantShown = AIAssistantService.shared.assistantTabVisibility
-        prefDisposable.set((combineLatest(settings, assistantShown) |> deliverOnMainQueue).start(next: { [weak self] settings, showAssistant in
+        let hideNews = TauSettings.shared.signal |> map { $0.hideNews } |> distinctUntilChanged
+        prefDisposable.set((combineLatest(settings, assistantShown, hideNews) |> deliverOnMainQueue).start(next: { [weak self] settings, showAssistant, hideNews in
             guard let self else { return }
-            self.updateContactsTab(showAssistant: showAssistant, showContacts: settings.showContactsTab)
+            self.updateContactsTab(showAssistant: showAssistant, showContacts: settings.showContactsTab || hideNews)
             self.tabSlots.setVisible(.calls, settings.showCallsTab)
         }))
 
-        newsTabDisposable.set((newsFeedEnabled(context: context) |> deliverOnMainQueue).start(next: { [weak self] show in
+        newsTabDisposable.set((combineLatest(newsFeedEnabled(context: context), hideNews) |> map { $0 && !$1 } |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] show in
             guard let self else { return }
             self.tabSlots.setVisible(.news, show)
             self.news.updateFeedAccess(show)

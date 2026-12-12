@@ -262,6 +262,9 @@ func installLocalAgentHooks() {
     }
     #if !APP_STORE
     hooks.newsAccess = { context in
+        if TauSettings.shared.current.hideNews {
+            return .unavailable
+        }
         switch newsFeedAvailability(appConfiguration: context.appConfiguration, isPremium: context.isPremium) {
         case .available:
             return .available
@@ -1186,6 +1189,9 @@ func installLocalAgentHooks() {
     }
     hooks.isHiddenChat = { peerId in
         TauChatLock.shared.isLockedChat(peerId)
+    }
+    hooks.isNewsHidden = {
+        TauSettings.shared.current.hideNews
     }
     LocalAgentHooks.install(hooks)
     ChatAgentHooks.install(ChatAgentHooks(transform: { peerId, event, text in
