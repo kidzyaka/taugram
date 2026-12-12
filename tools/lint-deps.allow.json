@@ -288,5 +288,6 @@
   "TauSpeechEngine -> WhisperKit": "On-device Whisper speech recognition backend inside XPC service",
   "NotificationsCore -> TauSettings": "Taugram chat lock hides previews, images and replies in notifications",
   "ChatListUI -> TauSettings": "Taugram chat lock in the chat list",
-  "PeerInfoUI -> TauSettings": "Taugram peer ID row and chat lock in profiles"
+  "PeerInfoUI -> TauSettings": "Taugram peer ID row and chat lock in profiles",
+  "TauSettings -> ApiCredentials": "Taugram updater checks GitHub releases with the configured repository and key"
 }
