@@ -59,6 +59,7 @@ import AppLabs
 import InputDataUI
 import HTMLBubbles
 import TauSettings
+import TauSettingsUI
 import LocalAgent
 import DiceCache
 import AlertsUI
@@ -332,6 +333,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
         #endif
         installInvalidFrameDetector()
         memoryPressureMonitor = MemoryPressureMonitor()
+        #if !APP_STORE
+        TauUpdatePrompt.start(sparkle: appUpdatesEnabled) // Taugram
+        #endif
         ImageDecodeClient.synchronousQueue.async {
             migrateWallpapersToEightBitChannels()
         }
@@ -1827,7 +1831,10 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
 
     @IBAction func checkForUpdates(_ sender: Any) {
         #if !APP_STORE
-            guard appUpdatesEnabled else { return } // Taugram
+            guard appUpdatesEnabled else { // Taugram
+                TauUpdatePrompt.checkNow()
+                return
+            }
             if let controller = AppUpdateViewController(modal: true) as? ModalViewController {
                 showModal(with: controller, for: window)
             }
@@ -1849,7 +1856,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
             menu.removeItem(sparkleItem)
         }
         #else
-        if !appUpdatesEnabled, let menu = NSApp.mainMenu?.item(at: 0)?.submenu, let sparkleItem = menu.item(withTag: 1000) { // Taugram
+        if !appUpdatesEnabled, !TauUpdater.isActive(sparkle: appUpdatesEnabled), let menu = NSApp.mainMenu?.item(at: 0)?.submenu, let sparkleItem = menu.item(withTag: 1000) { // Taugram
             menu.removeItem(sparkleItem)
         }
         #endif
@@ -1871,7 +1878,10 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     
     @objc func checkUpdates() {
         #if !APP_STORE
-        guard appUpdatesEnabled else { return } // Taugram
+        guard appUpdatesEnabled else { // Taugram
+            TauUpdatePrompt.checkNow()
+            return
+        }
         if let controller = AppUpdateViewController(modal: true) as? ModalViewController {
             showModal(with: controller, for: window)
         }
@@ -2200,6 +2210,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSUserNotificationCenterD
     }
     
     func applicationWillTerminate(_ notification: Notification) {
+        #if !APP_STORE
+        TauUpdatePrompt.applicationWillTerminate() // Taugram
+        #endif
         TelegramLoomPlugins.shutdown()
         MediaBoxPlaintextLeaseStore.shared.purgeAll()
         disarmCrashMarker()

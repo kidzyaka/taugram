@@ -101,6 +101,7 @@ private struct SettingsScreenState: Equatable {
     var mcpLogCount: Int
     var coreDangerousFeaturesAllowed: Bool
     var canViewPeerId: Bool
+    var update: TauUpdateState?
 }
 
 private func mcpStatusRecordValues(_ status: TauMCPServerStatus) -> (kind: String, port: Int, detail: String) {
@@ -132,7 +133,7 @@ private func settingsRecord(_ state: SettingsScreenState) -> Value {
         ])
     }
     let mcpStatus = mcpStatusRecordValues(state.mcpStatus)
-    return .record([
+    var fields: [String: Value] = [
         "ready": .bool(true),
         "version": .string(appVersion),
         "oledMode": .bool(values.oledMode),
@@ -176,7 +177,25 @@ private func settingsRecord(_ state: SettingsScreenState) -> Value {
         "viewOnceWithoutMarking": .bool(values.viewOnceWithoutMarking),
         "viewOnceInSecretChats": .bool(values.viewOnceInSecretChats),
         "coreDangerousFeaturesAllowed": .bool(state.coreDangerousFeaturesAllowed),
-    ])
+    ]
+    fields.merge(updaterRecord(state.update)) { _, new in new }
+    return .record(fields)
+}
+
+private func updaterRecord(_ update: TauUpdateState?) -> [String: Value] {
+    guard let update = update else {
+        return ["updateEnabled": .bool(false)]
+    }
+    var fields: [String: Value] = [:]
+    fields["updateEnabled"] = .bool(true)
+    fields["updateRelease"] = .bool(update.isRelease)
+    fields["updateAuto"] = .bool(update.auto)
+    fields["updateChecking"] = .bool(update.checking)
+    fields["updateInstalling"] = .bool(update.installing)
+    fields["updateCurrent"] = .string(update.current)
+    fields["updateLatest"] = .string(update.latest ?? "")
+    fields["updateRepository"] = .string(update.repository)
+    return fields
 }
 
 public func TauSettingsController(context: any AccountContextProtocol) -> ViewController {
@@ -192,20 +211,24 @@ public func TauSettingsController(context: any AccountContextProtocol) -> ViewCo
     let libraries = LoomLibraries([LoomTelegramLibraries.taugram])
     libraries.implementSource("taugram.settings") { _, _, push in
         let chatLockChanges = Signal<Void, NoError>.single(Void()) |> then(TauChatLock.shared.changes)
-        let signal = combineLatest(
+        let base = combineLatest(
             TauSettings.shared.signal,
             canViewPeerId.get(),
             chatLockChanges,
             TauMCPServer.shared.status,
             TauMCPServer.shared.log |> map { $0.count }
-        ) |> map { values, canViewPeerId, _, mcpStatus, mcpLogCount in
-            SettingsScreenState(
+        )
+        let updates: Signal<TauUpdateState?, NoError> = TauUpdatePrompt.isEnabled ? tauUpdaterStateSignal() |> map(Optional.init) : .single(nil)
+        let signal = combineLatest(base, updates) |> map { first, update -> SettingsScreenState in
+            let (values, canViewPeerId, _, mcpStatus, mcpLogCount) = first
+            return SettingsScreenState(
                 values: values,
                 chatLockHasPasscode: TauChatLock.shared.hasPasscode,
                 mcpStatus: mcpStatus,
                 mcpLogCount: mcpLogCount,
                 coreDangerousFeaturesAllowed: TauCoreSettings.shared.dangerousFeaturesAllowed,
-                canViewPeerId: canViewPeerId
+                canViewPeerId: canViewPeerId,
+                update: update
             )
         } |> distinctUntilChanged |> deliverOnMainQueue
         let disposable = signal.start(next: { state in
@@ -230,6 +253,14 @@ public func TauSettingsController(context: any AccountContextProtocol) -> ViewCo
                     return current
                 }
                 TauAppIconManager.applyStored()
+            }
+        case "updateAuto":
+            if TauUpdatePrompt.isEnabled {
+                TauUpdater.shared.setAuto(!TauUpdater.shared.state.auto)
+            }
+        case "updateCheck":
+            if TauUpdatePrompt.isEnabled {
+                TauUpdatePrompt.checkNow()
             }
         case "messageSeconds":
             TauSettings.shared.update { $0.withToggled(\.showMessageSeconds) }
