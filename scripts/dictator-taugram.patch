@@ -248,15 +248,29 @@ index c0c2856be5abc2b7ebe1b21f39c76c69eeb087e4..2c9c1132c0968062963a8c003fc1b4e3
              }
              if name.hasPrefix("loom_"), LocalAgentHooks.shared?.loomTool == nil || !assistantLoomTools.contains(name) {
 diff --git a/Packages/LocalAgent/Sources/LocalAgent/LocalAgentClient.swift b/Packages/LocalAgent/Sources/LocalAgent/LocalAgentClient.swift
-index 3a6ecda0a85bda989845ed95a0fa7929dfc6235e..6ea5c3df73f00efa95a113738f89352671344d2d 100644
+index 3a6ecda0a85bda989845ed95a0fa7929dfc6235e..c1b4826f9d488eb2f1b4e98f9a5ba21ecc9aaf4c 100644
 --- a/Packages/LocalAgent/Sources/LocalAgent/LocalAgentClient.swift
 +++ b/Packages/LocalAgent/Sources/LocalAgent/LocalAgentClient.swift
-@@ -191,6 +191,10 @@ public struct LocalAgentClient {
+@@ -191,6 +191,24 @@ public struct LocalAgentClient {
          LocalAgentClient.isSocket(socketPath)
      }
  
 +    public static func defaultServerRequirement() -> String {
-+        return LocalAgentPeerTrust.defaultServerRequirement()
++        return LocalAgentPeerTrust.serverRequirement(for: selfSigning)
++    }
++
++    public static let selfSigning = LocalAgentPeerTrust.currentSelfSigning()
++
++    public static var refusedThirdPartyServer: pid_t? {
++        return LocalAgentPeerTrust.shared.refusedThirdPartyServer
++    }
++
++    public static func observeRefusedThirdPartyServer(_ observer: @escaping (pid_t) -> Void) {
++        LocalAgentPeerTrust.shared.observeRefusedThirdPartyServer(observer)
++    }
++
++    public static func acceptThirdPartyServer() {
++        LocalAgentPeerTrust.shared.acceptThirdPartyServer()
 +    }
 +
      static func peer(of fd: Int32, satisfies requirement: String) -> Bool {
@@ -287,19 +301,30 @@ index 69d3897c8a2fd73ba63882c20beb4ef7706b6290..fe51ea0d12982f36a1e055b470ed77ed
              return false
          }
 diff --git a/Packages/LocalAgent/Sources/LocalAgent/LocalAgentPeerTrust.swift b/Packages/LocalAgent/Sources/LocalAgent/LocalAgentPeerTrust.swift
-index 560e586e973d321f3721f9547c281b3747e572cd..97f1a686b6856aff0d5dbaf01f8e2e5abe69ac14 100644
+index 560e586e973d321f3721f9547c281b3747e572cd..468d006f4b2afcc93680c61fc39585b46eb255f4 100644
 --- a/Packages/LocalAgent/Sources/LocalAgent/LocalAgentPeerTrust.swift
 +++ b/Packages/LocalAgent/Sources/LocalAgent/LocalAgentPeerTrust.swift
-@@ -1,11 +1,75 @@
+@@ -1,11 +1,84 @@
 +import CryptoKit
  import Foundation
  import Security
  
-+enum LocalAgentSelfSigning: Equatable {
++public enum LocalAgentSelfSigning: Equatable {
 +    case team(String)
 +    case certificate(String)
 +    case adhoc
 +    case unknown
++
++    public var isThirdParty: Bool {
++        switch self {
++        case let .team(team):
++            return team != DictatorInstall.teamIdentifier
++        case .certificate, .adhoc:
++            return true
++        case .unknown:
++            return false
++        }
++    }
 +}
 +
  final class LocalAgentPeerTrust {
@@ -359,13 +384,74 @@ index 560e586e973d321f3721f9547c281b3747e572cd..97f1a686b6856aff0d5dbaf01f8e2e5a
 +        return .adhoc
 +    }
 +
-+    static func defaultServerRequirement() -> String {
-+        return serverRequirement(for: currentSelfSigning())
-+    }
++    static let officialServerRequirement = serverRequirement(for: .unknown)
 +
      struct Peer: Hashable {
          let pid: pid_t
          let pidVersion: UInt32
+@@ -18,6 +91,9 @@ final class LocalAgentPeerTrust {
+     private var compiled: (text: String, requirement: SecRequirement)?
+     private var passed: [Peer: TimeInterval] = [:]
+     private var checks = 0
++    private var thirdPartyAccepted = false
++    private var refusedThirdPartyPid: pid_t?
++    private var refusedThirdPartyObserver: ((pid_t) -> Void)?
+ 
+     init(now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }, check: @escaping (Data, SecRequirement) -> Bool = LocalAgentPeerTrust.checkValidity) {
+         self.now = now
+@@ -36,7 +112,51 @@ final class LocalAgentPeerTrust {
+         guard getsockopt(fd, SOL_LOCAL, LOCAL_PEERTOKEN, &token, &length) == 0 else {
+             return false
+         }
+-        return satisfies(token: token, requirement: requirement)
++        return admits(token: token, requirement: requirement)
++    }
++
++    var refusedThirdPartyServer: pid_t? {
++        lock.lock()
++        defer { lock.unlock() }
++        return thirdPartyAccepted ? nil : refusedThirdPartyPid
++    }
++
++    func observeRefusedThirdPartyServer(_ observer: @escaping (pid_t) -> Void) {
++        lock.lock()
++        refusedThirdPartyObserver = observer
++        lock.unlock()
++    }
++
++    func acceptThirdPartyServer() {
++        lock.lock()
++        thirdPartyAccepted = true
++        refusedThirdPartyPid = nil
++        lock.unlock()
++    }
++
++    func admits(token: audit_token_t, requirement: String) -> Bool {
++        guard satisfies(token: token, requirement: requirement) else {
++            return false
++        }
++        lock.lock()
++        let acceptedBefore = thirdPartyAccepted
++        lock.unlock()
++        if acceptedBefore || requirement == LocalAgentPeerTrust.officialServerRequirement {
++            return true
++        }
++        if satisfies(token: token, requirement: LocalAgentPeerTrust.officialServerRequirement) {
++            return true
++        }
++        let pid = pid_t(bitPattern: token.val.5)
++        lock.lock()
++        let accepted = thirdPartyAccepted
++        let observer = !accepted && refusedThirdPartyPid != pid ? refusedThirdPartyObserver : nil
++        if !accepted {
++            refusedThirdPartyPid = pid
++        }
++        lock.unlock()
++        observer?(pid)
++        return accepted
+     }
+ 
+     func satisfies(token: audit_token_t, requirement: String) -> Bool {
 diff --git a/Packages/LocalAgent/Sources/LocalAgent/TelegramAgentEnvironment.swift b/Packages/LocalAgent/Sources/LocalAgent/TelegramAgentEnvironment.swift
 index 9ba9107e701f02e2ac0771bf243a798868234013..880d2543a35665efda8adfec6953fc25ad5298ac 100644
 --- a/Packages/LocalAgent/Sources/LocalAgent/TelegramAgentEnvironment.swift
@@ -381,10 +467,18 @@ index 9ba9107e701f02e2ac0771bf243a798868234013..880d2543a35665efda8adfec6953fc25
      }
  
 diff --git a/Packages/LocalAgent/Tests/LocalAgentTests/LocalAgentPeerTrustTests.swift b/Packages/LocalAgent/Tests/LocalAgentTests/LocalAgentPeerTrustTests.swift
-index 59cea0255322588adfaec02d95792d6f56b7e684..64b391b5a8a1ee24d78b71feadae898e28490f7b 100644
+index 59cea0255322588adfaec02d95792d6f56b7e684..3923d397656e5e02d74dfa23571df917936119d0 100644
 --- a/Packages/LocalAgent/Tests/LocalAgentTests/LocalAgentPeerTrustTests.swift
 +++ b/Packages/LocalAgent/Tests/LocalAgentTests/LocalAgentPeerTrustTests.swift
-@@ -205,4 +205,21 @@ final class LocalAgentPeerTrustTests: LocalAgentTestCase {
+@@ -186,6 +186,7 @@ final class LocalAgentPeerTrustTests: LocalAgentTestCase {
+             unlink(path)
+         }
+         let trust = LocalAgentPeerTrust()
++        trust.acceptThirdPartyServer()
+         let requests = 40
+         for _ in 0 ..< requests {
+             let fd = connectedSocket(to: path)
+@@ -205,4 +206,53 @@ final class LocalAgentPeerTrustTests: LocalAgentTestCase {
          }
          XCTAssertEqual(trust.validityChecks, 6)
      }
@@ -404,6 +498,38 @@ index 59cea0255322588adfaec02d95792d6f56b7e684..64b391b5a8a1ee24d78b71feadae898e
 +            XCTAssertEqual(SecRequirementCreateWithString(text as CFString, [], &compiled), errSecSuccess, text)
 +            XCTAssertNotNil(compiled)
 +        }
++    }
++
++    func testThirdPartyServerNeedsConsent() {
++        let fork = LocalAgentPeerTrust.serverRequirement(for: .team("AF4N4AKWPQ"))
++        var signedByTelegram = false
++        let trust = LocalAgentPeerTrust(check: { _, requirement in
++            var text: CFString?
++            guard SecRequirementCopyString(requirement, [], &text) == errSecSuccess, let text else {
++                return false
++            }
++            return (text as String).contains(DictatorInstall.teamIdentifier) ? signedByTelegram : true
++        })
++        var refused: [pid_t] = []
++        trust.observeRefusedThirdPartyServer { refused.append($0) }
++        XCTAssertFalse(trust.admits(token: token(pid: 400, pidVersion: 7), requirement: fork))
++        XCTAssertFalse(trust.admits(token: token(pid: 400, pidVersion: 7), requirement: fork))
++        XCTAssertEqual(trust.refusedThirdPartyServer, 400)
++        XCTAssertEqual(refused, [400])
++        XCTAssertFalse(trust.admits(token: token(pid: 400, pidVersion: 7), requirement: LocalAgentPeerTrust.officialServerRequirement))
++        signedByTelegram = true
++        XCTAssertTrue(trust.admits(token: token(pid: 401, pidVersion: 7), requirement: fork))
++        signedByTelegram = false
++        XCTAssertFalse(trust.admits(token: token(pid: 402, pidVersion: 7), requirement: fork))
++        XCTAssertEqual(refused, [400, 402])
++        trust.acceptThirdPartyServer()
++        XCTAssertNil(trust.refusedThirdPartyServer)
++        XCTAssertTrue(trust.admits(token: token(pid: 400, pidVersion: 7), requirement: fork))
++        XCTAssertFalse(LocalAgentSelfSigning.team(DictatorInstall.teamIdentifier).isThirdParty)
++        XCTAssertFalse(LocalAgentSelfSigning.unknown.isThirdParty)
++        XCTAssertTrue(LocalAgentSelfSigning.team("AF4N4AKWPQ").isThirdParty)
++        XCTAssertTrue(LocalAgentSelfSigning.certificate("83f87975852cbdafc7fd9b55ae44618c2e4bdfb7").isThirdParty)
++        XCTAssertTrue(LocalAgentSelfSigning.adhoc.isThirdParty)
 +    }
  }
 diff --git a/Sources/HarnessCore/ClientPeer.swift b/Sources/HarnessCore/ClientPeer.swift

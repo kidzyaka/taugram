@@ -423,6 +423,15 @@ enum L {
         static var repostToMy: String { Localization.translate(key: "Story.RepostToMy", hash: 0x048b001091267251) }
     }
 
+    enum tau {
+        static var dictatorSignerAdhoc: String { Localization.translate(key: "Tau.Dictator.SignerAdhoc", hash: 0x3b514b1068dd0c0c) }
+        static func dictatorSignerCertificate(_ p1: String) -> String { Localization.translate(key: "Tau.Dictator.SignerCertificate", hash: 0x70d71a0b17f8070d, [p1]) }
+        static func dictatorSignerTeam(_ p1: String) -> String { Localization.translate(key: "Tau.Dictator.SignerTeam", hash: 0xd15bff1e301723c7, [p1]) }
+        static var dictatorThirdPartyContinue: String { Localization.translate(key: "Tau.Dictator.ThirdPartyContinue", hash: 0x9244984794fbe7b4) }
+        static func dictatorThirdPartyText(_ p1: String) -> String { Localization.translate(key: "Tau.Dictator.ThirdPartyText", hash: 0x2b24c44b2265f066, [p1]) }
+        static var dictatorThirdPartyTitle: String { Localization.translate(key: "Tau.Dictator.ThirdPartyTitle", hash: 0x5710090f453ef7be) }
+    }
+
     enum telegram {
         static var layoutAccountController: String { Localization.translate(key: "Telegram.LayoutAccountController", hash: 0xe63c3201f2c5c3e5) }
         static var layoutRecentCallsViewController: String { Localization.translate(key: "Telegram.LayoutRecentCallsViewController", hash: 0xb94bfcdf390472fa) }

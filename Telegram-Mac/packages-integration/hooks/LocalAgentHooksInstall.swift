@@ -95,11 +95,99 @@ private func localAgentResetInfo(_ info: String) -> NSAttributedString {
     return attributed
 }
 
+private enum ThirdPartyDictatorConsent {
+    private static let acceptedSignerKey = "tau.dictator.acceptedThirdPartySigner"
+    private static let passcodeLockDisposable = MetaDisposable()
+    private static var isPasscodeLocked = true
+    private static var presentationCounter = 0
+    private static var presentation: Int?
+    private static var declinedServer: pid_t?
+
+    private static var signer: String? {
+        switch LocalAgentClient.selfSigning {
+        case let .team(team):
+            return "team:" + team
+        case let .certificate(sha1):
+            return "certificate:" + sha1
+        case .adhoc, .unknown:
+            return nil
+        }
+    }
+
+    private static var signerDescription: String {
+        switch LocalAgentClient.selfSigning {
+        case let .team(team):
+            return L.tau.dictatorSignerTeam(team)
+        case let .certificate(sha1):
+            return L.tau.dictatorSignerCertificate(sha1.uppercased())
+        case .adhoc, .unknown:
+            return L.tau.dictatorSignerAdhoc
+        }
+    }
+
+    static func install() {
+        LocalAgentClient.serverRequirement = LocalAgentClient.defaultServerRequirement()
+        if LocalAgentClient.selfSigning.isThirdParty, let signer, UserDefaults.standard.string(forKey: acceptedSignerKey) == signer {
+            LocalAgentClient.acceptThirdPartyServer()
+        }
+    }
+
+    static func observe(window: Window) {
+        LocalAgentClient.observeRefusedThirdPartyServer { [weak window] server in
+            DispatchQueue.main.async {
+                guard let window else { return }
+                askIfNeeded(window: window, server: server)
+            }
+        }
+        if let locked = (NSApp.delegate as? AppDelegate)?.isPasscodeLocked {
+            passcodeLockDisposable.set((locked |> deliverOnMainQueue).start(next: { [weak window] locked in
+                isPasscodeLocked = locked
+                guard let window, !locked, let server = LocalAgentClient.refusedThirdPartyServer else { return }
+                askIfNeeded(window: window, server: server)
+            }))
+        }
+    }
+
+    private static func askIfNeeded(window: Window, server: pid_t) {
+        guard presentation == nil, !isPasscodeLocked, server != declinedServer, LocalAgentClient.refusedThirdPartyServer == server else {
+            return
+        }
+        presentationCounter += 1
+        let id = presentationCounter
+        presentation = id
+        let finish: (Bool) -> Void = { accepted in
+            guard presentation == id else { return }
+            presentation = nil
+            if accepted {
+                if let signer {
+                    UserDefaults.standard.set(signer, forKey: acceptedSignerKey)
+                }
+                LocalAgentClient.acceptThirdPartyServer()
+                AIAssistantService.shared.refresh()
+            } else {
+                declinedServer = server
+                if let current = LocalAgentClient.refusedThirdPartyServer {
+                    askIfNeeded(window: window, server: current)
+                }
+            }
+        }
+        var data = ModalAlertData(title: L.tau.dictatorThirdPartyTitle, info: L.tau.dictatorThirdPartyText(signerDescription), ok: L.tau.dictatorThirdPartyContinue, mode: .confirm(text: L.alert.cancel, isThird: false))
+        data.isDestructive = true
+        showModalAlert(for: window, data: data, completion: { _ in
+            finish(true)
+        }, cancel: {
+            finish(false)
+        }, onDeinit: {
+            finish(false)
+        })
+    }
+}
+
 func installLocalAgentHooks() {
     #if STABLE || APP_STORE
     DictatorInstaller.updatesSource = "dictator_release"
     #endif
-    LocalAgentClient.serverRequirement = LocalAgentClient.defaultServerRequirement()
+    ThirdPartyDictatorConsent.install()
     var hooks = LocalAgentHooks(
         folderPredicate: { filter in
             return chatListFilterPredicate(for: filter, communityCategories: [:])
@@ -1554,6 +1642,7 @@ func activateAIAssistant(context: AccountContext) {
             floatingAssistant = nil
         }
     }))
+    ThirdPartyDictatorConsent.observe(window: context.window)
     if let locked = (NSApp.delegate as? AppDelegate)?.isPasscodeLocked {
         floatingLockDisposable.set((locked |> deliverOnMainQueue).start(next: { locked in
             AIFloatingAssistant.isLocked = locked
