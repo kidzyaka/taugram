@@ -23,6 +23,50 @@ public final class ApiEnvironment {
     
     
     
+    internal enum SigningTeam: Equatable {
+        case team(String)
+        case none
+        case unknown
+    }
+
+    internal static func signingTeam(status: OSStatus, information: [String: Any]?) -> SigningTeam {
+        guard status == errSecSuccess, let information else {
+            return .unknown
+        }
+        guard let team = information[kSecCodeInfoTeamIdentifier as String] else {
+            guard let identifier = information[kSecCodeInfoIdentifier as String] as? String, !identifier.isEmpty else {
+                return .unknown
+            }
+            return .none
+        }
+        guard let identifier = team as? String, !identifier.isEmpty else {
+            return .unknown
+        }
+        return .team(identifier)
+    }
+
+    private static let currentSigningTeam: SigningTeam = {
+        var code: SecCode?
+        guard SecCodeCopySelf(SecCSFlags(), &code) == errSecSuccess, let selfCode = code else {
+            return .unknown
+        }
+        var staticCode: SecStaticCode?
+        guard SecCodeCopyStaticCode(selfCode, SecCSFlags(), &staticCode) == errSecSuccess, let target = staticCode else {
+            return .unknown
+        }
+        var info: CFDictionary?
+        let status = SecCodeCopySigningInformation(target, SecCSFlags(rawValue: kSecCSSigningInformation), &info)
+        return signingTeam(status: status, information: info as? [String: Any])
+    }()
+
+    public static var hasAppleTeamIdentifier: Bool {
+        return currentSigningTeam != .none
+    }
+
+    public static var containerRootURL: URL? {
+        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: ApiEnvironment.group)
+    }
+
     public static var containerURL: URL? {
         let appGroupName = ApiEnvironment.group
         let containerUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName)?.appendingPathComponent(prefix)
@@ -44,7 +88,7 @@ public final class ApiEnvironment {
             }
             for value in sequence {
                 if let value = value as? String {
-                    if !prefixList.contains(value) && !value.hasPrefix("debug-") {
+                    if !prefixList.contains(value) && !value.hasPrefix("debug-") && !value.hasPrefix(TauLocalSecretStore.directoryName) {
                         try? FileManager.default.moveItem(at: legacy.appendingPathComponent(value), to: containerURL.appendingPathComponent(value))
                     }
                 }
@@ -120,5 +164,13 @@ public final class ApiEnvironment {
     
 }
 
+extension TauLocalSecretStore {
+    public static let shared: TauLocalSecretStore? = resolve(hasAppleTeamIdentifier: ApiEnvironment.hasAppleTeamIdentifier, containerRoot: ApiEnvironment.containerRootURL)
 
-
+    static func resolve(hasAppleTeamIdentifier: Bool, containerRoot: URL?) -> TauLocalSecretStore? {
+        guard !hasAppleTeamIdentifier, let containerRoot else {
+            return nil
+        }
+        return TauLocalSecretStore(directory: containerRoot.appendingPathComponent(directoryName, isDirectory: true))
+    }
+}
